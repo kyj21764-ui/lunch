@@ -3050,7 +3050,7 @@ function startRemoteSetup(edit){
     S.rsetup = {
       edit: true,
       subtitle: R.subtitle || '', time: R.time || '', place: R.place || '',
-      parts: parts, invite: srvInvite || hostInviteCode() || '',
+      parts: parts, invite: hostInviteCode() || srvInvite || '',
       idSeq: max + 1, busy: false, err: ''
     };
   } else {
@@ -3191,6 +3191,8 @@ async function rSetupSave(){
       render({ top: true });
     } else {
       if (newHash && S.vault) S.vault.adminHash = newHash;
+      if (S.vault && S.vault.survey) S.vault.survey.inviteCode = s.invite;
+      if (S.vault && S.vault.manitto) S.vault.manitto.inviteCode = s.invite;
       S.rsetup = null;
       await refreshPublic(true);
       if (S.vault) S.vault.busy = false;
