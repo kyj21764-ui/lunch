@@ -323,6 +323,43 @@ select.input{ appearance:auto; }
 .pair-list{ list-style:none; padding:0; margin:6px 0 0; columns:2; column-gap:18px; }
 .pair-list li{ padding:5px 0; font-size:14px; break-inside:avoid; }
 
+/* ---------- Blind list mode (목록으로 맞추기) ---------- */
+.seg{ display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; background:var(--paper-2); border:1px solid var(--line); border-radius:14px; }
+.seg-btn{ min-height:46px; padding:8px 10px; border:none; border-radius:10px; background:transparent; color:var(--ink-2); font-weight:700; font-size:14.5px; line-height:1.3; cursor:pointer; display:flex; align-items:center; justify-content:center; text-align:center; }
+.seg-btn.on{ background:var(--accent-fill); color:var(--accent-on); box-shadow:0 1px 0 rgba(0,0,0,.06), 0 6px 14px -8px rgba(29,60,52,.45); }
+.bl-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.bl-list{ display:grid; grid-template-columns:1fr; gap:12px; }
+.bl-item{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; box-shadow:var(--shadow); min-width:0; }
+.bl-item.rev{ border-color:var(--terra); }
+.bl-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+.bl-no{ font-family:var(--font-mono); font-size:12.5px; font-weight:700; color:var(--muted); letter-spacing:.04em; }
+.bl-badge{ display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:800; letter-spacing:.02em; white-space:nowrap; }
+.bl-badge.wait{ background:var(--terra-soft); color:var(--terra-ink); }
+.bl-badge.done{ background:var(--forest-soft); color:var(--ok); }
+.bl-nick{ margin:0; font-family:var(--font-serif); font-weight:800; font-size:22px; line-height:1.28; color:var(--ink); }
+.bl-hint{ margin:2px 0 0; font-size:13.5px; color:var(--muted); line-height:1.5; }
+.bl-pick-row{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin-top:12px; align-items:stretch; }
+.bl-select{ width:100%; min-width:0; min-height:46px; padding:8px 10px; border-radius:12px; border:1.5px solid var(--line-strong); background:var(--card); color:var(--ink); font-size:14.5px; font-weight:600; }
+.bl-select:focus{ outline:none; border-color:var(--sel-border); box-shadow:0 0 0 3px var(--focus-ring); }
+.bl-pick-row .btn{ min-height:46px; padding:8px 12px; font-size:14px; }
+.bl-tally{ margin-top:8px; font-size:13px; color:var(--ink-2); line-height:1.45; }
+.bl-tally-k{ font-weight:700; color:var(--terra-ink); margin-right:4px; }
+.bl-tally b{ font-weight:800; }
+.bl-reveal-row{ display:flex; justify-content:flex-end; margin-top:10px; }
+.bl-revealed{ margin-top:12px; display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+.bl-stamp{ display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px; border:1.5px solid var(--terra); background:var(--terra-soft); color:var(--terra-ink); border-radius:999px; padding:7px 12px; font-weight:800; font-size:14px; line-height:1.35; }
+.bl-stamp b{ font-family:var(--font-serif); font-size:17px; }
+.bl-giver{ margin:0; font-size:13.5px; color:var(--ink-2); }
+.bl-giver b{ color:var(--terra-ink); }
+.bl-mine{ margin:0; font-size:12.5px; color:var(--muted); }
+.bl-mine b{ color:var(--ok); }
+.bl-dup{ margin:0; font-size:13px; font-weight:600; color:var(--terra-ink); background:var(--terra-soft); border-radius:12px; padding:11px 13px; line-height:1.6; }
+.bl-dup b{ font-weight:800; }
+.bl-bulk{ padding:16px 16px; }
+.bl-bulk-note{ margin:0; font-size:13px; color:var(--muted); line-height:1.55; }
+.bl-bulk .btn-block{ margin-top:10px; }
+.bl-bulk-status{ margin:8px 0 0; font-size:13px; font-weight:600; color:var(--ok); line-height:1.5; }
+
 /* ---------- Review cards ---------- */
 .rev-list > * + *{ margin-top:14px; }
 .rev-card{ background:var(--card); border:1px solid var(--line-strong); border-radius:12px; padding:22px 20px 18px; box-shadow:var(--shadow); }
@@ -358,6 +395,7 @@ select.input{ appearance:auto; }
   .opts{ display:grid; grid-template-columns:1fr 1fr; }
   .rev-row{ grid-template-columns:1fr 1fr; }
   .blind-grid{ grid-template-columns:1fr 1fr; gap:18px; }
+  .bl-list{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 }
 @media (min-width:760px){
   #app{ padding:18px 24px 0; }
@@ -2119,6 +2157,9 @@ function vBlind(){
       '<h2 class="sec-title">아직 열 별명 카드가 없어요</h2>' +
       '<p class="sec-desc">참석자들이 별명을 제출하면 여기에 카드가 한 장씩 나타나요.</p></section>';
   }
+  if (blindMode() === 'list'){
+    return blindModeToggleHTML() + blindListHTML({ items: blindListItems(), ps: c.participants, revealGiver: !!c.blindGiver, hostPin: false, refresh: false });
+  }
   const card = st.card, idx = st.idx, order = st.order;
   const revealed = !!lsGet(K.reveal(card.id));
   const vote = lsGet(K.vote(card.id)) || { counts: {}, total: 0 };
@@ -2195,7 +2236,7 @@ function vBlind(){
     summary = '<section class="sec"><h2 class="sec-title sm">전체 정리 — 별명 카드 ' + order.length + '장</h2><ol class="sum-list">' + lines + '</ol>' + pairs + '</section>';
   }
 
-  return '<div class="blind-head">' +
+  return blindModeToggleHTML() + '<div class="blind-head">' +
     '<span class="blind-count">제 <b>' + (idx + 1) + '</b> 장 <span class="dim">/ ' + order.length + '장</span></span>' +
     '<button type="button" class="btn btn-ghost btn-sm" onclick="reblindShuffle()">순서 섞기</button>' +
     '</div>' +
@@ -2237,7 +2278,7 @@ function blindGoto(i){
   if (REMOTE){
     const st = currentBlindRemote(); if (!st) return;
     S.blind.idx = Math.min(Math.max(i, 0), st.cards.length - 1);
-    S.blind.askPin = false; S.blind.pinErr = '';
+    S.blind.askPin = false; S.blind.pinErr = ''; S.blind.pinCard = null;
     render({ top: true });
     return;
   }
@@ -2246,11 +2287,11 @@ function blindGoto(i){
   S.blind.idx = Math.min(Math.max(i, 0), st.order.length - 1);
   render({ top: true });
 }
-function blindPrev(){ if (!S.blind || S.blind.idx <= 0) return; S.blind.idx--; if (REMOTE){ S.blind.askPin = false; S.blind.pinErr = ''; } render({ top: true }); }
+function blindPrev(){ if (!S.blind || S.blind.idx <= 0) return; S.blind.idx--; if (REMOTE){ S.blind.askPin = false; S.blind.pinErr = ''; S.blind.pinCard = null; } render({ top: true }); }
 function blindNext(){
   if (REMOTE){
     const st = currentBlindRemote(); if (!st) return;
-    if (S.blind.idx < st.cards.length - 1){ S.blind.idx++; S.blind.askPin = false; S.blind.pinErr = ''; render({ top: true }); }
+    if (S.blind.idx < st.cards.length - 1){ S.blind.idx++; S.blind.askPin = false; S.blind.pinErr = ''; S.blind.pinCard = null; render({ top: true }); }
     return;
   }
   const st = currentBlind(); if (!st) return;
@@ -2300,8 +2341,10 @@ function blindUndo(){
 function blindRevealNow(){
   if (REMOTE){
     const st = currentBlindRemote(); if (!st) return;
-    if (S.blind && S.blind.adminHash){ rDoReveal(st.card.id, S.blind.adminHash); }
-    else { S.blind.askPin = true; S.blind.pinErr = ''; render(); }
+    const b = ensureBlind();
+    b.pinCard = st.card.id;
+    if (b.adminHash){ rDoReveal(st.card.id, b.adminHash); }
+    else { b.askPin = true; b.pinErr = ''; render(); }
     return;
   }
   const st = currentBlind(); if (!st) return;
@@ -2337,26 +2380,293 @@ async function rDoReveal(cardId, adminHash){
   try { d = await apiPost('blind_reveal', { cardId: cardId, adminPinHash: adminHash }); }
   catch(e){ d = { ok: false, message: e.message || String(e) }; }
   S.revealBusy = false;
+  const b = ensureBlind();
   if (!d.ok){
-    if (!S.blind) S.blind = { idx: 0 };
-    S.blind.askPin = true;
-    S.blind.pinErr = (d.error === 'unauthorized') ? '진행자 PIN이 맞지 않아요.' : (d.message || '공개하지 못했어요.');
+    b.askPin = true;
+    b.pinErr = (d.error === 'unauthorized') ? '진행자 PIN이 맞지 않아요.' : (d.message || '공개하지 못했어요.');
     render(); return;
   }
-  if (!S.blind) S.blind = { idx: 0 };
-  S.blind.askPin = false; S.blind.pinErr = ''; S.blind.adminHash = adminHash;
+  b.askPin = false; b.pinErr = ''; b.pinCard = null; b.adminHash = adminHash;
   S.blindState = d;
   render();
 }
 
 async function rRevealPinSubmit(){
-  const st = currentBlindRemote(); if (!st) return;
+  const b = ensureBlind();
+  let target = b.pinCard;
+  if (!target){ const st = currentBlindRemote(); if (!st) return; target = st.card.id; }
   const pin = $('rpin') ? $('rpin').value : '';
-  if (!/^\d{4}$/.test(pin)){ S.blind.pinErr = '4자리 PIN을 넣어 주세요.'; render(); return; }
+  if (!/^\d{4}$/.test(pin)){ b.pinErr = '4자리 PIN을 넣어 주세요.'; render(); return; }
   const h = await remoteHashPin(pin, REMOTE_SALT_ADMIN);
-  await rDoReveal(st.card.id, h);
+  await rDoReveal(target, h);
 }
-function rCancelRevealPin(){ if (S.blind){ S.blind.askPin = false; S.blind.pinErr = ''; } render(); }
+function rCancelRevealPin(){ const b = ensureBlind(); b.askPin = false; b.pinErr = ''; b.pinCard = null; render(); }
+
+/* ============================================================
+   BLIND LIST MODE (목록으로 맞추기 — 별명 목록 한눈에 보기)
+   ============================================================ */
+function blindMode(){
+  return (S.blind && S.blind.mode === 'list') ? 'list' : 'slide';
+}
+function ensureBlind(){
+  if (!S.blind) S.blind = { idx: 0, askPin: false, pinErr: '', adminHash: '' };
+  const b = S.blind;
+  if (b.mode !== 'list') b.mode = 'slide';
+  if (!b.picks || typeof b.picks !== 'object') b.picks = {};
+  if (!b.sent || typeof b.sent !== 'object') b.sent = {};
+  if (b.pinCard === undefined) b.pinCard = null;
+  if (b.rowBusy === undefined) b.rowBusy = null;
+  if (b.bulkBusy !== true) b.bulkBusy = false;
+  if (!b.bulkTotal) b.bulkTotal = 0;
+  if (!b.bulkDone) b.bulkDone = 0;
+  if (b.bulkMsg === undefined) b.bulkMsg = '';
+  return b;
+}
+function blindSetMode(m){
+  const b = ensureBlind();
+  b.mode = (m === 'list') ? 'list' : 'slide';
+  b.askPin = false; b.pinErr = ''; b.pinCard = null;
+  render({ top: true });
+}
+function blindModeToggleHTML(){
+  const list = blindMode() === 'list';
+  return '<div class="seg" role="tablist" aria-label="블라인드 테스트 보기 방식">' +
+    '<button type="button" role="tab" id="blseg-slide" class="seg-btn' + (list ? '' : ' on') + '" aria-selected="' + (list ? 'false' : 'true') + '" onclick="blindSetMode(\'slide\')">한 장씩 보기</button>' +
+    '<button type="button" role="tab" id="blseg-list" class="seg-btn' + (list ? ' on' : '') + '" aria-selected="' + (list ? 'true' : 'false') + '" onclick="blindSetMode(\'list\')">목록으로 맞추기</button>' +
+    '</div>';
+}
+/* 목록 모드 카드 데이터 — 공개 전 카드에는 절대 targetId/giverId를 넣지 않는다 */
+function blindListItems(){
+  if (REMOTE){
+    const B = S.blindState;
+    if (!B || !B.cards) return [];
+    return B.cards.map(function(c){
+      const rev = !!c.revealed;
+      return { id: c.id, nick: c.nick, hint: c.hint || '', revealed: rev, counts: c.counts || {}, total: Number(c.total) || 0,
+        targetId: rev ? (c.targetId || null) : null, giverId: rev ? (c.giverId || null) : null };
+    });
+  }
+  const st = currentBlind(); if (!st) return [];
+  const byId = {}; st.cards.forEach(function(cc){ byId[cc.id] = cc; });
+  return st.order.map(function(id){
+    const cc = byId[id]; if (!cc) return null;
+    const rev = !!lsGet(K.reveal(id));
+    const v = lsGet(K.vote(id)) || {};
+    return { id: id, nick: cc.nick, hint: cc.hint || '', revealed: rev, counts: v.counts || {}, total: Number(v.total) || 0,
+      targetId: rev ? cc.targetId : null, giverId: rev ? cc.giverId : null };
+  }).filter(Boolean);
+}
+function blindListPending(){
+  const b = ensureBlind();
+  const items = blindListItems();
+  const out = [];
+  items.forEach(function(it, i){
+    if (it.revealed) return;
+    const pid = b.picks[it.id];
+    if (!pid) return;
+    if (b.sent[it.id] === pid) return;
+    out.push({ id: it.id, pid: pid, no: i + 1 });
+  });
+  return out;
+}
+function localAddVote(cardId, pid){
+  const v = lsGet(K.vote(cardId)) || { counts: {}, total: 0 };
+  v.counts = v.counts || {};
+  v.counts[pid] = (v.counts[pid] || 0) + 1;
+  v.total = (v.total || 0) + 1;
+  lsSet(K.vote(cardId), v);
+  const stack = sessionStack();
+  stack.push({ cardId: cardId, pid: pid });
+  saveSessionStack(stack);
+}
+function blindListPick(cardId, pid){
+  const b = ensureBlind();
+  if (pid) b.picks[cardId] = pid; else delete b.picks[cardId];
+  b.bulkMsg = '';
+  render();
+}
+async function blindListSend(cardId){
+  const b = ensureBlind();
+  if (b.bulkBusy || b.rowBusy) return;
+  const pid = b.picks[cardId];
+  if (!pid) return;
+  const it = blindListItems().find(function(x){ return x.id === cardId; });
+  if (!it || it.revealed) return;
+  if (b.sent[cardId] === pid) return;
+  b.bulkMsg = '';
+  if (REMOTE){
+    b.rowBusy = cardId; render();
+    try {
+      const d = await apiPost('blind_vote', { cardId: cardId, guessId: pid });
+      b.rowBusy = null;
+      if (!d.ok){ S.blindErr = d.message || '표를 보내지 못했어요.'; render(); return; }
+      S.blindState = d; S.blindErr = '';
+      b.sent[cardId] = pid;
+      render();
+    } catch(e){ b.rowBusy = null; S.blindErr = e.message || String(e); render(); }
+    return;
+  }
+  localAddVote(cardId, pid);
+  b.sent[cardId] = pid;
+  render();
+}
+async function blindListSubmitAll(){
+  const b = ensureBlind();
+  if (b.bulkBusy) return;
+  const pending = blindListPending();
+  if (!pending.length) return;
+  b.bulkBusy = true; b.bulkTotal = pending.length; b.bulkDone = 0; b.bulkMsg = '';
+  if (!REMOTE){
+    pending.forEach(function(it){ localAddVote(it.id, it.pid); b.sent[it.id] = it.pid; b.bulkDone++; });
+    b.bulkBusy = false;
+    b.bulkMsg = pending.length + '건을 모두 보냈어요.';
+    render();
+    return;
+  }
+  render();
+  let okN = 0, failMsg = '';
+  for (let i = 0; i < pending.length; i++){
+    const it = pending[i];
+    try {
+      const d = await apiPost('blind_vote', { cardId: it.id, guessId: it.pid });
+      if (d && d.ok){
+        S.blindState = d; S.blindErr = '';
+        b.sent[it.id] = it.pid;
+        okN++;
+      } else {
+        failMsg = (d && d.message) || '표를 보내지 못했어요.';
+        break;
+      }
+    } catch(e){ failMsg = e.message || String(e); break; }
+    b.bulkDone = okN;
+    render();
+  }
+  b.bulkBusy = false; b.bulkDone = okN;
+  b.bulkMsg = failMsg
+    ? (okN + '건을 보냈고, ' + (pending.length - okN) + '건은 멈췄어요. ' + failMsg)
+    : (okN + '건을 모두 보냈어요.');
+  render();
+}
+function blindListReveal(cardId){
+  const b = ensureBlind();
+  if (b.bulkBusy) return;
+  if (REMOTE){
+    if (b.adminHash){ rDoReveal(cardId, b.adminHash); return; }
+    b.pinCard = cardId; b.askPin = true; b.pinErr = '';
+    render();
+    return;
+  }
+  lsSet(K.reveal(cardId), { at: nowISO() });
+  render();
+}
+function blindTopTally(counts, ps, total){
+  if (!total) return '<span class="dim">아직 표가 없어요</span>';
+  let max = 0; const names = [];
+  ps.forEach(function(p){
+    const n = (counts && counts[p.id]) || 0;
+    if (n > max){ max = n; names.length = 0; names.push(p.name); }
+    else if (n === max && n > 0) names.push(p.name);
+  });
+  if (!max) return '<span class="dim">아직 표가 없어요</span>';
+  return '<span class="bl-tally-k">' + (names.length > 1 ? '공동 1순위' : '현재 1순위') + '</span><b>' + esc(names.join(' · ')) + '</b> (' + max + '표) <span class="dim">· 총 ' + total + '표</span>';
+}
+function blindListDupHTML(items, ps){
+  const b = ensureBlind();
+  const groups = {}; const order = [];
+  items.forEach(function(it, i){
+    if (it.revealed) return;
+    const pid = b.picks[it.id];
+    if (!pid) return;
+    if (!groups[pid]){ groups[pid] = []; order.push(pid); }
+    groups[pid].push(String(i + 1).padStart(2, '0') + ' ' + it.nick);
+  });
+  const dups = order.filter(function(pid){ return groups[pid].length > 1; });
+  if (!dups.length) return '';
+  const lines = dups.map(function(pid){
+    const p = ps.find(function(x){ return x.id === pid; });
+    return '<b>' + esc(p ? p.name : '?') + '</b> → ' + esc(groups[pid].join(', '));
+  }).join('<br>');
+  return '<p class="bl-dup" role="status">같은 분을 서로 다른 별명에 고르셨어요.<br>' + lines + '<br>다른 별명이 같은 분일 수도 있으니 그대로 보내도 괜찮아요.</p>';
+}
+function blindListHTML(model){
+  const b = ensureBlind();
+  const items = model.items || [];
+  const ps = model.ps || [];
+  const nameOf = function(id){ const p = ps.find(function(x){ return x.id === id; }); return p ? p.name : ''; };
+  const revN = items.filter(function(it){ return it.revealed; }).length;
+  const head = '<div class="bl-head">' +
+    '<span class="blind-count">별명 <b>' + items.length + '</b>장 <span class="dim">· 정답 공개 ' + revN + '장</span></span>' +
+    '<div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" onclick="reblindShuffle()">순서 섞기</button>' +
+    (model.refresh ? '<button type="button" class="btn btn-ghost btn-sm" onclick="loadBlind()">↻ 새로고침</button>' : '') +
+    '</div></div>';
+  const sw = (model.hostPin ? !!model.hostMode : true)
+    ? '<label class="switch-row"><input type="checkbox"' + (model.revealGiver ? ' checked' : '') + ' onchange="toggleBlindGiver(this.checked)"><span>정답 공개 때 마니또(별명을 지어 준 사람)까지 보여 주기</span></label>'
+    : '';
+  const errBox = model.err ? '<p class="warn-txt" role="status">' + esc(model.err) + '</p>' : '';
+  const rows = items.map(function(it, i){
+    const no = String(i + 1).padStart(2, '0');
+    const pick = b.picks[it.id] || '';
+    const sent = b.sent[it.id];
+    const busy = b.rowBusy === it.id;
+    let body = '';
+    if (it.revealed){
+      const tn = nameOf(it.targetId) || '—';
+      const gn = (model.revealGiver && it.giverId) ? nameOf(it.giverId) : '';
+      const myGuess = sent || pick;
+      let mine = '';
+      if (myGuess && nameOf(myGuess)){
+        mine = '<p class="bl-mine">내 추측: ' + esc(nameOf(myGuess)) + (myGuess === it.targetId ? ' · <b>정답!</b>' : ' · 아쉽게 빗나갔어요') + '</p>';
+      }
+      body = '<div class="bl-revealed">' +
+        '<span class="bl-stamp">실제 주인공: <b>' + esc(tn) + '</b></span>' +
+        (gn ? '<p class="bl-giver">지어 준 마니또: <b>' + esc(gn) + '</b></p>' : '') + mine +
+        '</div>';
+    } else {
+      const sentSame = !!(sent && pick && sent === pick);
+      const canSend = !!pick && !sentSame && !b.bulkBusy && !b.rowBusy;
+      const btnLabel = busy ? '보내는 중…' : (sentSame ? '보냄 ✓' : '표 보내기');
+      const opts = '<option value="">누구의 별명일까요?</option>' + ps.map(function(p){
+        return '<option value="' + esc(p.id) + '"' + (pick === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+      }).join('');
+      let pinBox = '';
+      if (model.hostPin && b.askPin && b.pinCard === it.id){
+        pinBox = '<div class="confirm-box" style="margin-top:10px"><p>정답 공개는 진행자만 할 수 있어요. 진행자 PIN 4자리를 넣어 주세요.</p>' +
+          '<input id="rpin" class="input pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" oninput="digitsOnly(this)" onkeydown="enterGo(event,\'rRevealPinSubmit\')">' +
+          (b.pinErr ? '<p class="err" role="alert">' + esc(b.pinErr) + '</p>' : '') +
+          '<div class="btn-row" style="margin-top:10px">' +
+          '<button type="button" class="btn btn-primary btn-sm" onclick="rRevealPinSubmit()"' + (S.revealBusy ? ' disabled' : '') + '>' + (S.revealBusy ? '확인 중…' : '정답 공개하기') + '</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="rCancelRevealPin()">취소</button>' +
+          '</div></div>';
+      }
+      body = '<div class="bl-pick-row">' +
+        '<select class="bl-select" aria-label="' + no + '번 ' + esc(it.nick) + ' — 누구의 별명일까요?" onchange="blindListPick(\'' + esc(it.id) + '\', this.value)">' + opts + '</select>' +
+        '<button type="button" class="btn btn-primary btn-sm" onclick="blindListSend(\'' + esc(it.id) + '\')"' + (canSend ? '' : ' disabled') + '>' + btnLabel + '</button>' +
+        '</div>' +
+        '<div class="bl-tally">' + blindTopTally(it.counts, ps, it.total) + '</div>' +
+        '<div class="bl-reveal-row"><button type="button" class="btn btn-outline btn-sm" onclick="blindListReveal(\'' + esc(it.id) + '\')"' + (b.bulkBusy || S.revealBusy ? ' disabled' : '') + '>이 별명 정답 공개</button></div>' +
+        pinBox;
+    }
+    return '<article class="bl-item' + (it.revealed ? ' rev' : '') + '" data-card="' + esc(it.id) + '">' +
+      '<div class="bl-top"><span class="bl-no">' + no + '</span>' +
+      '<span class="bl-badge ' + (it.revealed ? 'done' : 'wait') + '">' + (it.revealed ? '정답 공개' : '추리 중') + '</span></div>' +
+      '<h3 class="bl-nick">' + esc(it.nick) + '</h3>' +
+      (it.hint ? '<p class="bl-hint">“' + esc(it.hint) + '”</p>' : '') +
+      body + '</article>';
+  }).join('');
+  const dupHTML = blindListDupHTML(items, ps);
+  const pending = blindListPending();
+  const unrevealed = items.some(function(it){ return !it.revealed; });
+  let bulk = '';
+  if (unrevealed){
+    const bulkTxt = b.bulkBusy ? ('제출 중… ' + b.bulkDone + ' / ' + b.bulkTotal) : ('선택한 추측 일괄 제출' + (pending.length ? ' (' + pending.length + ')' : ''));
+    bulk = '<section class="sec bl-bulk">' +
+      '<p class="bl-bulk-note">각 카드에서 고른 추측을 하나씩 차례로 안전하게 보내요. 같은 분을 여러 별명에 골라도 그대로 보낼 수 있어요.</p>' +
+      '<button type="button" class="btn btn-primary btn-block" onclick="blindListSubmitAll()"' + (!pending.length || b.bulkBusy || b.rowBusy ? ' disabled' : '') + '>' + bulkTxt + '</button>' +
+      (b.bulkMsg ? '<p class="bl-bulk-status" role="status">' + esc(b.bulkMsg) + '</p>' : '') +
+      '</section>';
+  }
+  return head + sw + errBox + '<div class="bl-list">' + rows + '</div>' + dupHTML + bulk;
+}
 
 /* ============================================================
    REVIEW (회식 한 줄 평 · 초판 카드)
@@ -3412,6 +3722,12 @@ function vBlindRemote(){
       '<p class="sec-desc">참석자들이 별명을 제출하면 여기에 카드가 한 장씩 나타나요.</p></section>';
   }
   const B = S.blindState;
+  if (blindMode() === 'list'){
+    return blindModeToggleHTML() + blindListHTML({
+      items: blindListItems(), ps: B.participants || R.participants || [], revealGiver: !!B.revealGiver,
+      hostPin: true, refresh: true, hostMode: !!(S.blind && S.blind.adminHash), err: S.blindErr
+    });
+  }
   const cards = st.cards, idx = st.idx, card = st.card, ps = st.ps;
   const revealed = !!card.revealed;
   const counts = card.counts || {};
@@ -3488,7 +3804,7 @@ function vBlindRemote(){
     summary = '<section class="sec"><h2 class="sec-title sm">전체 정리 — 별명 카드 ' + cards.length + '장</h2><ol class="sum-list">' + lines + '</ol></section>';
   }
 
-  return '<div class="blind-head">' +
+  return blindModeToggleHTML() + '<div class="blind-head">' +
     '<span class="blind-count">제 <b>' + (idx + 1) + '</b> 장 <span class="dim">/ ' + cards.length + '장</span></span>' +
     '<div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" onclick="reblindShuffle()">순서 섞기</button>' +
     '<button type="button" class="btn btn-ghost btn-sm" onclick="loadBlind()">↻ 새로고침</button></div>' +
@@ -3594,7 +3910,7 @@ function init(){
   _cfg = lsGet(K.cfg);
   S = {
     view: 'home',
-    blind: { idx: 0, askPin: false, pinErr: '', adminHash: '' },
+    blind: { idx: 0, askPin: false, pinErr: '', adminHash: '', mode: 'slide', picks: {}, sent: {}, pinCard: null, rowBusy: null, bulkBusy: false, bulkDone: 0, bulkTotal: 0, bulkMsg: '' },
     vault: { unlocked: false, tab: 'collect', confirm: null, pending: null, importErr: '', manittoOpen: false },
     join: null,
     review: { formOpen: false, stars: { main: 0, dd: 0 } },
