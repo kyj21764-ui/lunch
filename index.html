@@ -72,7 +72,9 @@ button{ -webkit-tap-highlight-color:transparent; }
 .hero::after{ content:""; position:absolute; right:18px; top:24px; width:116px; height:116px; border:1px solid rgba(247,245,238,.09); border-radius:50%; pointer-events:none; }
 .wrap{ max-width:880px; margin:0 auto; padding:0 18px; position:relative; z-index:1; }
 .hero-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.hero-left{ display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
 .hero-team{ font-size:12.5px; letter-spacing:.04em; color:var(--hero-muted); font-weight:600; }
+.hero-mode{ display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; border:1px solid rgba(247,245,238,.30); background:rgba(247,245,238,.08); font-size:11px; font-weight:700; letter-spacing:.02em; color:var(--hero-muted); white-space:nowrap; }
 .hero-badge{ display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; border:1px solid rgba(247,245,238,.38); font-size:12px; font-weight:700; color:var(--hero-ink); white-space:nowrap; }
 .hero-badge svg{ width:13px; height:13px; }
 .hero-badge.live{ background:var(--terra); border-color:var(--terra); color:#FFF8EE; }
@@ -374,7 +376,10 @@ select.input{ appearance:auto; }
 <header class="hero" id="hero">
   <div class="wrap hero-in">
     <div class="hero-top">
-      <span class="hero-team" id="hero-team">YBM 편집2국 수학참고서팀 · 8팀</span>
+      <span class="hero-left">
+        <span class="hero-team" id="hero-team">YBM 편집2국 수학참고서팀 · 8팀</span>
+        <span class="hero-mode" id="hero-mode" hidden></span>
+      </span>
       <span class="hero-badge" id="hero-badge" hidden></span>
     </div>
     <h1 class="hero-title">취향의 초판</h1>
@@ -405,12 +410,23 @@ select.input{ appearance:auto; }
 
 <main id="app" aria-live="off"></main>
 
-<footer class="foot">YBM 편집2국 수학참고서팀 · 『취향의 초판』<br>이 페이지는 인터넷 서버 없이 이 기기 안에서만 동작해요.</footer>
+<footer class="foot" id="foot">YBM 편집2국 수학참고서팀 · 『취향의 초판』<br>이 페이지는 인터넷 서버 없이 이 기기 안에서만 동작해요.</footer>
 
 <noscript><p style="text-align:center;padding:20px">이 페이지는 자바스크립트가 켜져 있어야 동작해요.</p></noscript>
 
 <script>
 'use strict';
+
+/* ============================================================
+   구글 시트 자동 저장 모드 (Google Apps Script 웹앱 주소)
+   ------------------------------------------------------------
+   아래 API_URL 한 줄에 배포한 Apps Script 웹앱 주소
+   (https://script.google.com/macros/s/.../exec) 를 붙여넣으면
+   구글 시트 실시간 연동 모드로 켜져요.
+   비워 두면 지금처럼 이 기기 안에서만 동작하는 로컬 모드예요.
+   (주소 끝에 ?api=https://script.google.com/.../exec 를 붙여 임시로 켤 수도 있어요.)
+   ============================================================ */
+const API_URL = "";
 
 /* ============================================================
    Utilities
@@ -710,6 +726,33 @@ const DRINK_BAR = {
    Render shell
    ============================================================ */
 function render(opts){
+  if (REMOTE){
+    renderHero();
+    renderTabs();
+    const app = $('app');
+    const y = (opts && opts.top) ? 0 : window.scrollY;
+    let html = '';
+    if (!R.loaded){
+      html = '<section class="sec center"><p class="sec-desc">구글 시트와 연결하는 중…</p></section>';
+    } else if (R.err && !R.configured){
+      html = '<section class="sec center"><h2 class="sec-title">구글 시트에 연결하지 못했어요</h2><p class="sec-desc">' + esc(R.err) + '</p>' +
+        '<button type="button" class="btn btn-primary btn-block" onclick="rBoot()">다시 연결하기</button></section>';
+    } else {
+      switch (S.view){
+        case 'home': html = vHomeRemote(); break;
+        case 'join': html = vJoinRemote(); break;
+        case 'vault': html = vVaultRemote(); break;
+        case 'blind': html = vBlindRemote(); break;
+        case 'review': html = vReviewRemote(); break;
+        case 'setup': html = vSetupRemote(); break;
+        default: html = R.configured ? vHomeRemote() : vSetupRemote();
+      }
+    }
+    const flash = S.flash; S.flash = null;
+    app.innerHTML = (flash ? '<div class="flash" role="status">' + esc(flash) + '</div>' : '') + html;
+    window.scrollTo(0, (opts && opts.top) ? 0 : y);
+    return;
+  }
   if (!_cfg && S.view !== 'setup' && S.view !== 'invite'){ S.view = 'setup'; if (!S.setup) startSetup(false); }
   renderHero();
   renderTabs();
@@ -733,6 +776,23 @@ function render(opts){
 function go(view){ S.view = view; render({ top: true }); }
 
 function renderHero(){
+  const modeBadge = $('hero-mode');
+  const foot = $('foot');
+  if (REMOTE){
+    if (modeBadge){ modeBadge.hidden = false; modeBadge.textContent = '구글 시트 실시간 연동'; }
+    $('hero-team').textContent = R.subtitle || '취향의 초판';
+    $('hero-meta').textContent = [R.time, R.place].filter(Boolean).join(' · ') || '구글 시트 자동 저장 모드';
+    if (foot) foot.innerHTML = (R.subtitle ? esc(R.subtitle) + ' · ' : '') + '『취향의 초판』<br>구글 시트에 자동으로 저장돼요.';
+    const b = $('hero-badge');
+    if (!R.configured || !R.loaded || S.view === 'setup' || S.view === 'loading' || S.view === 'vault' && !R.phase){ b.hidden = true; return; }
+    b.hidden = false;
+    const live = R.phase === 'live';
+    b.className = 'hero-badge' + (live ? ' live' : '');
+    b.innerHTML = (live ? '' : IC.lock) + '<span>' + (live ? '현장 공개 중' : '회식 전 잠금 중') + '</span>';
+    return;
+  }
+  if (modeBadge){ modeBadge.hidden = false; modeBadge.textContent = '로컬 모드'; }
+  if (foot) foot.innerHTML = 'YBM 편집2국 수학참고서팀 · 『취향의 초판』<br>이 페이지는 인터넷 서버 없이 이 기기 안에서만 동작해요.';
   const c = _cfg;
   $('hero-team').textContent = c ? (c.team || '취향의 초판') : 'YBM 편집2국 수학참고서팀 · 8팀';
   $('hero-meta').textContent = c ? [c.when, c.where].filter(Boolean).join(' · ') : '평일 점심 12:30~14:00 · 먼슬리브 루프탑 라운지';
@@ -746,6 +806,13 @@ function renderHero(){
 
 function renderTabs(){
   const el = $('tabs');
+  if (REMOTE){
+    const show = R.configured && R.loaded && ['home', 'blind', 'review', 'vault'].indexOf(S.view) >= 0;
+    el.hidden = !show;
+    if (!show) return;
+    el.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === S.view));
+    return;
+  }
   const show = !!_cfg && _cfg.role !== 'guest' && ['home', 'blind', 'review', 'vault'].indexOf(S.view) >= 0;
   el.hidden = !show;
   if (!show) return;
@@ -754,6 +821,16 @@ function renderTabs(){
 }
 
 function tabGo(tab){
+  if (REMOTE){
+    if (tab !== 'vault' && S.vault && S.vault.unlocked) S.vault = remoteVaultDefault();
+    if (tab === 'blind' && !S.blind) S.blind = { idx: 0, askPin: false, pinErr: '' };
+    S.view = tab;
+    render({ top: true });
+    if (tab === 'home') refreshPublic();
+    else if (tab === 'blind') refreshPublic(true).then(function(){ loadBlind(); });
+    else if (tab === 'review') refreshPublic(true).then(function(){ loadReviews(); });
+    return;
+  }
   if (tab !== 'vault' && S.vault && S.vault.unlocked){
     S.vault.unlocked = false; S.vault.pending = null; S.vault.confirm = null; S.vault.manittoOpen = false;
   }
@@ -810,6 +887,12 @@ function vHome(){
 }
 
 function pickName(pid){
+  if (REMOTE){
+    S.join = { pid: pid, remote: true, step: 'invite', draft: emptyDraft(), busy: false, error: '', revealed: false, inviteInput: null };
+    S.view = 'join';
+    render({ top: true });
+    return;
+  }
   const rec = getMember(pid);
   if (rec && rec.submittedAt){
     if (!rec.pin){
@@ -1048,6 +1131,13 @@ function surveySubmit(){
   const needT = TEMP_DRINKS.indexOf(d.drink) >= 0;
   if (needT && !d.drinkTemp) return joinErr('음료를 차갑게(ICE) 따뜻하게(HOT) 골라 주세요.');
   if (d.drink === '기타' && !d.drinkOther) return joinErr('기타를 골랐다면 어떤 음료인지 적어 주세요.');
+  if (REMOTE && j.remote){
+    j.draft.surveyDone = true;
+    saveRemoteDraft(j.pid, j.draft);
+    j.step = 'draw'; j.revealed = false; j.error = '';
+    render({ top: true });
+    return;
+  }
   const rec = getMember(j.pid);
   if (!rec) return joinErr('잠금 정보가 사라졌어요. 처음부터 다시 시작해 주세요.');
   rec.survey = {
@@ -1095,6 +1185,12 @@ function joinDraw(name, j){
 }
 function drawReveal(){
   const j = S.join; if (!j) return;
+  if (REMOTE && j.remote){
+    if (!j.targetName) return joinErr('마니또 배정을 불러오지 못했어요. 진행자에게 알려 주세요.');
+    j.revealed = true;
+    render();
+    return;
+  }
   const map = ensureDerangement();
   const tid = map ? map[j.pid] : null;
   if (!tid || tid === j.pid) return joinErr('마니또 배정을 만들지 못했어요. 진행자에게 알려 주세요.');
@@ -1139,6 +1235,17 @@ function nickPreview(){
 }
 function nickSubmit(){
   const j = S.join; if (!j) return;
+  if (REMOTE && j.remote){
+    const rnk = ($('nk-in') ? $('nk-in').value : '').trim();
+    const rnh = ($('nh-in') ? $('nh-in').value : '').trim();
+    if (!rnk) return joinErr('별명을 한 가지만 지어 주세요.');
+    if (rnk.length > 16) return joinErr('별명은 16자까지 쓸 수 있어요.');
+    if (rnh.length > 34) return joinErr('힌트는 34자까지 쓸 수 있어요.');
+    j.draft.nick = rnk; j.draft.hint = rnh;
+    saveRemoteDraft(j.pid, j.draft);
+    jrSubmit();
+    return;
+  }
   const rec = getMember(j.pid);
   if (!rec || !rec.manitto || !rec.manitto.tid) return joinErr('마니또를 먼저 뽑아 주세요.');
   const nk = ($('nk-in') ? $('nk-in').value : '').trim();
@@ -1209,7 +1316,11 @@ function joinView(name){
     '</section>';
 }
 
-function lockOut(){ S.join = null; S.view = 'home'; S.tab = 'home'; render({ top: true }); }
+function lockOut(){
+  S.join = null; S.view = 'home'; S.tab = 'home';
+  if (REMOTE){ render({ top: true }); refreshPublic(); return; }
+  render({ top: true });
+}
 
 /* ============================================================
    INVITE (초대 코드로 참여)
@@ -1331,6 +1442,13 @@ function setupFormHTML(){
     '<label class="field-label" for="su-pin2">PIN 한 번 더</label>' +
     '<input id="su-pin2" class="input pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="new-password" oninput="digitsOnly(this)">' +
     '</div>' +
+    '<div class="pin-block">' +
+    '<label class="field-label" for="su-api">구글 시트 자동 저장 주소 <span class="opt-tag">선택</span></label>' +
+    '<input class="input" id="su-api" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(apiFromStorage()) + '">' +
+    '<p class="sec-desc small">Apps Script 웹앱을 배포한 뒤 그 주소를 넣고 아래 버튼을 누르면 <b>구글 시트 실시간 연동 모드</b>로 켜져요. 비워 두면 지금처럼 이 기기 안에서만 동작하는 로컬 모드로 동작해요.</p>' +
+    '<button type="button" class="btn btn-outline btn-sm" onclick="saveApiUrlFromSetup()">주소 저장하고 연동 모드로 전환</button>' +
+    (S.apiMsg ? '<p class="status" role="status">' + esc(S.apiMsg) + '</p>' : '') +
+    '</div>' +
 
     '<p class="err" id="suerr" role="alert"' + (s.err ? '' : ' hidden') + '>' + esc(s.err || '') + '</p>' +
     '<button type="button" class="btn btn-primary btn-block" onclick="setupSave()">' + (editing ? '변경 저장하기' : '설정 완료하고 시작하기') + '</button>' +
@@ -1425,6 +1543,7 @@ async function setupSave(){
    VAULT (Admin PIN gate)
    ============================================================ */
 function vVault(){
+  if (REMOTE) return vVaultRemote();
   const c = _cfg;
   if (!c){ S.view = 'home'; return vHome(); }
   if (c.role === 'guest' || !c.admin){
@@ -1462,6 +1581,26 @@ function vVault(){
 
 async function adminUnlock(){
   const pin = $('apin') ? $('apin').value : '';
+  if (REMOTE){
+    if (!S.vault) S.vault = remoteVaultDefault();
+    const failR = function(msg){ S.vault.busy = false; S.vault.err = msg; render(); };
+    if (!/^\d{4}$/.test(pin)) return failR('4자리 PIN을 넣어 주세요.');
+    S.vault.busy = true; S.vault.err = ''; render();
+    try {
+      const h = await remoteHashPin(pin, REMOTE_SALT_ADMIN);
+      const d = await apiPost('admin_survey', { adminPinHash: h });
+      if (!d.ok){
+        if (d.error === 'unauthorized') return failR('PIN이 맞지 않아요. 다시 확인해 주세요.');
+        return failR(d.message || '금고를 열지 못했어요.');
+      }
+      S.vault = remoteVaultDefault();
+      S.vault.unlocked = true; S.vault.adminHash = h; S.vault.survey = d;
+      const host = lsGet('ej_remote_host') || {};
+      lsSet('ej_remote_host', { inviteCode: d.inviteCode || host.inviteCode || '', at: nowISO() });
+      render({ top: true });
+    } catch(e){ failR(e.message || String(e)); }
+    return;
+  }
   const e = $('aerr');
   const fail = function(msg){ if (e){ e.textContent = msg; e.hidden = false; } };
   if (!/^\d{4}$/.test(pin)) return fail('4자리 PIN을 넣어 주세요.');
@@ -1471,6 +1610,7 @@ async function adminUnlock(){
   render({ top: true });
 }
 function vaultLock(){
+  if (REMOTE){ S.vault = remoteVaultDefault(); render({ top: true }); return; }
   if (S.vault){ S.vault.unlocked = false; S.vault.pending = null; S.vault.confirm = null; S.vault.manittoOpen = false; }
   render({ top: true });
 }
@@ -1478,10 +1618,14 @@ function vaultSetTab(k){
   if (!S.vault) return;
   S.vault.tab = k; S.vault.confirm = null; S.vault.importErr = '';
   if (k !== 'manitto') S.vault.manittoOpen = false;
-  if (k === 'settings') startSetup(true);
+  if (k === 'settings'){ if (REMOTE) startRemoteSetup(true); else startSetup(true); }
   render({ top: true });
 }
-function openManittoVault(){ if (!S.vault) return; S.vault.manittoOpen = true; render({ top: true }); }
+function openManittoVault(){
+  if (!S.vault) return;
+  if (REMOTE){ openManittoVaultRemote(); return; }
+  S.vault.manittoOpen = true; render({ top: true });
+}
 function hideManittoVault(){ if (!S.vault) return; S.vault.manittoOpen = false; render({ top: true }); }
 
 function submittedRows(){
@@ -1509,14 +1653,44 @@ function barsHTML(values, counts, labels, total){
   }).join('');
 }
 
-function vaultCollect(){
+function collectData(){
+  if (REMOTE){
+    const d = (S.vault && S.vault.survey) || null;
+    const ps = R.participants || [];
+    const rows = (d && d.rows) || [];
+    const subs = [];
+    const doneIds = {};
+    rows.forEach(function(r){
+      if (!r.submitted) return;
+      doneIds[r.id] = true;
+      subs.push({
+        p: { id: r.id, name: r.name },
+        rec: { submittedAt: r.submittedAt || '', survey: {
+          main: r.main || '', mainOther: r.mainEtc || '', dessert: r.dessert || '', dessertOther: r.dessertEtc || '',
+          drink: r.drink || '', drinkTemp: r.drinkTemp || '', drinkOther: r.drinkEtc || '', note: r.memo || ''
+        } }
+      });
+    });
+    const missing = ps.filter(function(p){ return !doneIds[p.id]; });
+    return { subs: subs, total: ps.length, missing: missing, drafts: [], team: R.subtitle, when: R.time, where: R.place, phase: R.phase, submittedCount: subs.length };
+  }
   const c = _cfg;
-  const dotDate = c.phase === 'live' ? '<span class="pill-sm ok">현장 공개 중</span>' : '<span class="pill-sm wait">회식 전 잠금</span>';
+  if (!c) return { subs: [], total: 0, missing: [], drafts: [], team: '', when: '', where: '', phase: '', submittedCount: 0 };
   const subs = submittedRows();
-  const n = subs.length;
-  const total = c.participants.length;
   const missing = c.participants.filter(function(p){ const r = getMember(p.id); return !(r && r.submittedAt); });
   const drafts = c.participants.filter(function(p){ const r = getMember(p.id); return r && !r.submittedAt; });
+  return { subs: subs, total: c.participants.length, missing: missing, drafts: drafts, team: c.team, when: c.when, where: c.where, phase: c.phase, submittedCount: subs.length };
+}
+
+function vaultCollect(){
+  const D = collectData();
+  const c = D;
+  const dotDate = D.phase === 'live' ? '<span class="pill-sm ok">현장 공개 중</span>' : '<span class="pill-sm wait">회식 전 잠금</span>';
+  const subs = D.subs;
+  const n = subs.length;
+  const total = D.total;
+  const missing = D.missing;
+  const drafts = D.drafts;
 
   let body = '';
   if (!n){
@@ -1575,16 +1749,18 @@ function vaultCollect(){
     '<p class="sec-desc">제출 완료 <b>' + n + ' / ' + total + '</b>명' +
     (drafts.length ? ' · 진행 중 ' + drafts.length + '명(' + drafts.map(function(p){ return esc(p.name); }).join(', ') + ')' : '') + '</p>' +
     (missing.length ? '<p class="sec-desc small">아직 참여 전: ' + missing.map(function(p){ return esc(p.name); }).join(', ') + '</p>' : '<p class="sec-desc small">모두 참여를 마쳤어요.</p>') +
+    (REMOTE ? '<p class="sec-desc small">' + IC.check + ' 구글 시트에서 실시간으로 불러온 집계예요. 새 응답은 새로고침하면 바로 들어와요.</p>' +
+      '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-outline btn-sm" onclick="vaultRefreshSurvey()"' + (S.vault && S.vault.busy ? ' disabled' : '') + '>' + (S.vault && S.vault.busy ? '불러오는 중…' : '↻ 새로고침') + '</button></div>' : '') +
     '</section>' + body;
 }
 
 function collectSummaryText(){
-  const c = _cfg; const subs = submittedRows(); const n = subs.length;
+  const D = collectData(); const c = D; const subs = D.subs; const n = subs.length;
   const mv = tallyOf(subs, 'main'), dv = tallyOf(subs, 'dessert'), rv = tallyOf(subs, 'drink'), tv = tallyOf(subs, 'drinkTemp');
   const lines = [];
   lines.push('『취향의 초판』 취향 설문 집계');
   lines.push([c.team, c.when, c.where].filter(Boolean).join(' · '));
-  lines.push('참여 완료 ' + n + '/' + c.participants.length + '명');
+  lines.push('참여 완료 ' + n + '/' + D.total + '명');
   lines.push('');
   lines.push('[1. ' + MAIN_QUESTION + ']');
   MAIN_VALUES.forEach(function(v){ lines.push('- ' + v + ': ' + (mv[v] || 0) + '표'); });
@@ -1612,11 +1788,11 @@ function collectSummaryText(){
 }
 function copyCollectSummary(){ copyTextSafe(collectSummaryText(), 'colst'); }
 function collectCSVText(){
-  const c = _cfg; const subs = submittedRows(); const n = subs.length;
+  const D = collectData(); const c = D; const subs = D.subs; const n = subs.length;
   const mv = tallyOf(subs, 'main'), dv = tallyOf(subs, 'dessert'), rv = tallyOf(subs, 'drink'), tv = tallyOf(subs, 'drinkTemp');
   const rows = [];
   rows.push(['항목', '선택지', '표수']);
-  rows.push(['응답 기준', '제출 완료 ' + n + '/' + c.participants.length + '명', '']);
+  rows.push(['응답 기준', '제출 완료 ' + n + '/' + D.total + '명', '']);
   MAIN_VALUES.forEach(function(v){ rows.push(['메인 메뉴', v, mv[v] || 0]); });
   DESSERT_VALUES.forEach(function(v){ rows.push(['디저트 취향', DESSERT_LABEL[v] || v, dv[v] || 0]); });
   DRINK_VALUES.forEach(function(v){ rows.push(['음료 취향', DRINK_LABEL[v] || v, rv[v] || 0]); });
@@ -1637,6 +1813,7 @@ function downloadCollectCSV(){
 }
 
 function vaultManitto(){
+  if (REMOTE) return vaultManittoRemote();
   const c = _cfg;
   if (!S.vault.manittoOpen){
     return '<section class="sec center">' +
@@ -1714,6 +1891,19 @@ function vaultManitto(){
 function askPhase(t){ S.vault.confirm = t; render(); }
 function cancelPhase(){ S.vault.confirm = null; render(); }
 function applyPhase(target){
+  if (REMOTE){
+    if (!S.vault || !S.vault.adminHash) return;
+    S.vault.busy = true; render();
+    apiPost('admin_phase', { adminPinHash: S.vault.adminHash, phase: target === 'live' ? 'live' : 'locked' }).then(function(d){
+      if (!d.ok){ S.vault.busy = false; S.vault.confirm = null; S.flash = d.message || '바꾸지 못했어요.'; render({ top: true }); return; }
+      S.vault.busy = false; S.vault.confirm = null;
+      R.phase = d.phase === 'live' ? 'live' : 'locked';
+      if (S.blindState) S.blindState = null;
+      S.flash = (d.phase === 'live') ? '현장 공개 모드로 전환했어요. 이제 참석자 모두의 폰에서 블라인드 테스트와 한 줄 평이 열려요.' : '회식 전 잠금으로 되돌렸어요. 블라인드 테스트와 한 줄 평이 다시 잠겼어요.';
+      render({ top: true });
+    }).catch(function(e){ S.vault.busy = false; S.flash = e.message || String(e); render({ top: true }); });
+    return;
+  }
   _cfg.phase = (target === 'pre') ? 'pre' : 'live';
   saveCfg();
   S.vault.confirm = null;
@@ -1798,6 +1988,7 @@ function applyEC1(){
 }
 
 function vaultSettings(){
+  if (REMOTE) return vaultSettingsRemote();
   if (!S.setup || !S.setup.edit) startSetup(true);
   const drafts = _cfg.participants.map(function(p){ return { p: p, rec: getMember(p.id) }; })
     .filter(function(r){ return r.rec && !r.rec.submittedAt; });
@@ -1899,6 +2090,7 @@ function currentBlind(){
   return { cards: cards, order: order, idx: idx, card: card };
 }
 function reblindShuffle(){
+  if (REMOTE){ if (S.blind) S.blind.idx = 0; loadBlind(true); return; }
   const cards = blindCards();
   if (!cards.length) return;
   const arr = shuffleArr(cards.map(function(c){ return c.id; }));
@@ -1915,6 +2107,7 @@ function saveSessionStack(a){
 }
 
 function vBlind(){
+  if (REMOTE) return vBlindRemote();
   const c = _cfg;
   if (!c) return '';
   if (c.role === 'guest') return lockedView('별명 블라인드 테스트');
@@ -2028,20 +2221,43 @@ function vBlind(){
 }
 
 function toggleBlindGiver(val){
+  if (REMOTE){
+    const h = (S.blind && S.blind.adminHash) || (S.vault && S.vault.adminHash) || '';
+    if (!h){ S.flash = '마니또 공개 설정은 진행자 PIN을 넣은 뒤에 바꿀 수 있어요.'; render(); return; }
+    apiPost('admin_phase', { adminPinHash: h, revealGiver: !!val }).then(function(d){
+      if (d.ok && S.blindState) S.blindState.revealGiver = d.revealGiver;
+      else if (!d.ok) S.flash = d.message || '바꾸지 못했어요.';
+      render();
+    }).catch(function(e){ S.flash = e.message || String(e); render(); });
+    return;
+  }
   _cfg.blindGiver = !!val; saveCfg(); render();
 }
 function blindGoto(i){
+  if (REMOTE){
+    const st = currentBlindRemote(); if (!st) return;
+    S.blind.idx = Math.min(Math.max(i, 0), st.cards.length - 1);
+    S.blind.askPin = false; S.blind.pinErr = '';
+    render({ top: true });
+    return;
+  }
   if (!S.blind) S.blind = { idx: 0 };
   const st = currentBlind(); if (!st) return;
   S.blind.idx = Math.min(Math.max(i, 0), st.order.length - 1);
   render({ top: true });
 }
-function blindPrev(){ if (!S.blind || S.blind.idx <= 0) return; S.blind.idx--; render({ top: true }); }
+function blindPrev(){ if (!S.blind || S.blind.idx <= 0) return; S.blind.idx--; if (REMOTE){ S.blind.askPin = false; S.blind.pinErr = ''; } render({ top: true }); }
 function blindNext(){
+  if (REMOTE){
+    const st = currentBlindRemote(); if (!st) return;
+    if (S.blind.idx < st.cards.length - 1){ S.blind.idx++; S.blind.askPin = false; S.blind.pinErr = ''; render({ top: true }); }
+    return;
+  }
   const st = currentBlind(); if (!st) return;
   if (S.blind.idx < st.order.length - 1){ S.blind.idx++; render({ top: true }); }
 }
 function blindVote(pid){
+  if (REMOTE){ rBlindVote(pid, false); return; }
   const st = currentBlind(); if (!st) return;
   const card = st.card;
   if (lsGet(K.reveal(card.id))) return;
@@ -2056,6 +2272,15 @@ function blindVote(pid){
   render();
 }
 function blindUndo(){
+  if (REMOTE){
+    const st = currentBlindRemote(); if (!st) return;
+    const stack = sessionStack();
+    let at = -1;
+    for (let i = stack.length - 1; i >= 0; i--){ if (stack[i].cardId === st.card.id){ at = i; break; } }
+    if (at < 0) return;
+    rBlindVote(stack[at].pid, true);
+    return;
+  }
   const st = currentBlind(); if (!st) return;
   const card = st.card;
   const stack = sessionStack();
@@ -2073,15 +2298,71 @@ function blindUndo(){
   render();
 }
 function blindRevealNow(){
+  if (REMOTE){
+    const st = currentBlindRemote(); if (!st) return;
+    if (S.blind && S.blind.adminHash){ rDoReveal(st.card.id, S.blind.adminHash); }
+    else { S.blind.askPin = true; S.blind.pinErr = ''; render(); }
+    return;
+  }
   const st = currentBlind(); if (!st) return;
   lsSet(K.reveal(st.card.id), { at: nowISO() });
   render();
 }
 
+async function rBlindVote(guessId, undo){
+  const st = currentBlindRemote(); if (!st || S.voteBusy) return;
+  const card = st.card;
+  if (!card || card.revealed) return;
+  S.voteBusy = true;
+  try {
+    const d = await apiPost('blind_vote', { cardId: card.id, guessId: guessId, undo: !!undo });
+    S.voteBusy = false;
+    if (!d.ok){ S.blindErr = d.message || '표를 남기지 못했어요.'; render(); return; }
+    S.blindState = d; S.blindErr = '';
+    const stack = sessionStack();
+    if (undo){
+      for (let i = stack.length - 1; i >= 0; i--){ if (stack[i].cardId === card.id && stack[i].pid === guessId){ stack.splice(i, 1); break; } }
+    } else {
+      stack.push({ cardId: card.id, pid: guessId });
+    }
+    saveSessionStack(stack);
+    render();
+  } catch(e){ S.voteBusy = false; S.blindErr = e.message || String(e); render(); }
+}
+
+async function rDoReveal(cardId, adminHash){
+  if (S.revealBusy) return;
+  S.revealBusy = true; render();
+  let d;
+  try { d = await apiPost('blind_reveal', { cardId: cardId, adminPinHash: adminHash }); }
+  catch(e){ d = { ok: false, message: e.message || String(e) }; }
+  S.revealBusy = false;
+  if (!d.ok){
+    if (!S.blind) S.blind = { idx: 0 };
+    S.blind.askPin = true;
+    S.blind.pinErr = (d.error === 'unauthorized') ? '진행자 PIN이 맞지 않아요.' : (d.message || '공개하지 못했어요.');
+    render(); return;
+  }
+  if (!S.blind) S.blind = { idx: 0 };
+  S.blind.askPin = false; S.blind.pinErr = ''; S.blind.adminHash = adminHash;
+  S.blindState = d;
+  render();
+}
+
+async function rRevealPinSubmit(){
+  const st = currentBlindRemote(); if (!st) return;
+  const pin = $('rpin') ? $('rpin').value : '';
+  if (!/^\d{4}$/.test(pin)){ S.blind.pinErr = '4자리 PIN을 넣어 주세요.'; render(); return; }
+  const h = await remoteHashPin(pin, REMOTE_SALT_ADMIN);
+  await rDoReveal(st.card.id, h);
+}
+function rCancelRevealPin(){ if (S.blind){ S.blind.askPin = false; S.blind.pinErr = ''; } render(); }
+
 /* ============================================================
    REVIEW (회식 한 줄 평 · 초판 카드)
    ============================================================ */
 function listReviews(){
+  if (REMOTE) return (S.reviews || []).slice();
   return lsKeys(K.review('')).map(function(k){ return lsGet(k); })
     .filter(function(r){ return r && r.id; })
     .sort(function(a, b){ return String(a.at || '').localeCompare(String(b.at || '')); });
@@ -2113,8 +2394,14 @@ function starInline(n){
   return out + '</span>';
 }
 
+function reviewParticipants(){
+  if (REMOTE) return (R.participants || []).map(function(p){ return { id: p.id, name: p.name }; });
+  return _cfg ? _cfg.participants : [];
+}
+
 function reviewFormHTML(hasList){
   const c = _cfg;
+  const rvPs = reviewParticipants();
   return '<section class="sec" id="rev-form">' +
     '<div class="home-head"><h2 class="sec-title sm">오늘의 한 상을 한 줄 평으로</h2>' +
     (hasList ? '<button type="button" class="btn btn-ghost btn-sm" onclick="toggleRevForm()">닫기</button>' : '') + '</div>' +
@@ -2123,7 +2410,7 @@ function reviewFormHTML(hasList){
     '<label class="field-label" for="rv-author">작성자</label>' +
     '<select class="input select" id="rv-author">' +
     '<option value="익명">익명으로 남기기</option>' +
-    c.participants.map(function(p){ return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>'; }).join('') +
+    rvPs.map(function(p){ return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>'; }).join('') +
     '</select>' +
 
     '<label class="field-label" for="rv-main-name">오늘의 메인 메뉴</label>' +
@@ -2171,6 +2458,7 @@ function reviewCardHTML(rv, no){
 }
 
 function vReview(){
+  if (REMOTE) return vReviewRemote();
   const c = _cfg;
   if (!c) return '';
   if (c.phase !== 'live') return lockedView('회식 한 줄 평');
@@ -2220,6 +2508,7 @@ function reviewSubmit(){
   if (!data.mainNote && !data.ddNote) return rvErr('메인이나 디저트·음료 중 하나는 한 줄 평을 적어 주세요.');
   if (!data.title) return rvErr('오늘 한 상의 제목을 지어 주세요.');
   if (!data.mainStars || !data.ddStars) return rvErr('메인과 디저트·음료의 별점을 각각 눌러 주세요.');
+  if (REMOTE){ rReviewSubmit(data); return; }
   const id = 'rv_' + Date.now().toString(36) + '_' + makeSalt().slice(0, 4);
   data.id = id;
   data.at = nowISO();
@@ -2330,19 +2619,1006 @@ function downloadBackupJSON(){
 }
 
 /* ============================================================
+   Google Sheets 자동 저장 모드 (Apps Script 웹앱 연동)
+   ============================================================ */
+let API = '';
+let REMOTE = false;
+const R = { loaded: false, configured: false, title: '취향의 초판', subtitle: '', time: '', place: '', phase: 'locked', participants: [], err: '' };
+const REMOTE_SALT_ADMIN = 'EULJIRO-FE-ADMIN-V1';
+const remoteMemberSalt = pid => 'EULJIRO-FE-MEMBER-V1|' + pid;
+
+function apiFromStorage(){ try { return String(localStorage.getItem('ej_api_url') || '').trim(); } catch(e){ return ''; } }
+function apiSource(){
+  try {
+    const q = new URLSearchParams(location.search);
+    const p = (q.get('api') || '').trim();
+    if (p && /^https:\/\/script\.google\.com\/.+\/exec/.test(p)) return 'query';
+  } catch(e){}
+  if (typeof API_URL === 'string' && API_URL.trim()) return 'const';
+  if (apiFromStorage()) return 'storage';
+  return '';
+}
+function resolveApiUrl(){
+  try {
+    const q = new URLSearchParams(location.search);
+    const p = (q.get('api') || '').trim();
+    if (p && /^https:\/\/script\.google\.com\/.+\/exec/.test(p)) return p;
+  } catch(e){}
+  if (typeof API_URL === 'string' && API_URL.trim()) return API_URL.trim();
+  return apiFromStorage();
+}
+function clearStoredApi(){
+  try { localStorage.removeItem('ej_api_url'); } catch(e){}
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('api')){ q.delete('api'); location.search = q.toString(); return; }
+  } catch(e){}
+  location.reload();
+}
+function saveApiUrlFromSetup(){
+  const v = ($('su-api') ? $('su-api').value : '').trim();
+  if (!v){
+    try { localStorage.removeItem('ej_api_url'); } catch(e){}
+    S.apiMsg = '주소를 비웠어요. 로컬 모드로 동작해요.';
+    render();
+    return;
+  }
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(v)){
+    S.apiMsg = '주소 형식이 올바르지 않아요. https://script.google.com/macros/s/…/exec 형식이어야 해요.';
+    render();
+    return;
+  }
+  try { localStorage.setItem('ej_api_url', v); } catch(e){}
+  S.apiMsg = '구글 시트 연동 주소를 저장했어요. 연동 모드로 다시 시작할게요.';
+  location.reload();
+}
+
+async function apiPost(action, payload){
+  const body = Object.assign({ action: action }, payload || {});
+  let res;
+  try {
+    res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+  } catch(e){
+    throw new Error('구글 시트에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 후 다시 시도해 주세요.');
+  }
+  if (!res.ok) throw new Error('구글 시트 응답 오류 (' + res.status + ')');
+  let text = '';
+  try { text = await res.text(); } catch(e){ throw new Error('구글 시트 응답을 읽지 못했어요.'); }
+  let data;
+  try { data = JSON.parse(text); } catch(e){ throw new Error('구글 시트 응답을 해석하지 못했어요. 배포 설정(액세스 권한: 모든 사용자)을 확인해 주세요.'); }
+  if (!data || typeof data !== 'object') throw new Error('응답 형식이 올바르지 않아요.');
+  return data;
+}
+
+/* PIN 해시: Apps Script 쪽과 브라우저가 같은 방식(결정적 소금 + SHA-256 반복)으로 해시한다. */
+async function remoteHashPin(pin, salt){
+  const first = await hashPin(pin, salt);
+  if (first.indexOf('s:') !== 0 || !(window.crypto && crypto.subtle)) return first;
+  let cur = first.slice(2);
+  for (let i = 0; i < 99; i++){
+    try {
+      const d = await crypto.subtle.digest('SHA-256', TE.encode(cur + '|' + salt));
+      cur = hexOfBuf(d);
+    } catch(e){ return first; }
+  }
+  return 's:' + cur;
+}
+
+async function refreshPublic(silent){
+  try {
+    const d = await apiPost('public_status');
+    if (d && d.ok){
+      R.loaded = true;
+      R.configured = !!d.configured;
+      R.title = d.title || '취향의 초판';
+      R.subtitle = d.subtitle || '';
+      R.time = d.time || '';
+      R.place = d.place || '';
+      R.phase = d.phase === 'live' ? 'live' : 'locked';
+      R.participants = Array.isArray(d.participants) ? d.participants : [];
+      R.err = '';
+    } else {
+      R.loaded = true;
+      R.err = (d && d.message) || '상태를 불러오지 못했어요.';
+    }
+  } catch(e){
+    R.loaded = true;
+    R.err = e.message || String(e);
+  }
+  if (!silent) render();
+}
+
+function rBoot(){
+  R.loaded = false; R.err = '';
+  S.view = 'loading';
+  render({ top: true });
+  refreshPublic(true).then(function(){
+    if (R.configured){ S.view = 'home'; }
+    else if (!R.err){ S.view = 'setup'; startRemoteSetup(false); }
+    else S.view = 'setup';
+    render({ top: true });
+  });
+}
+
+function isHostDevice(){ const h = lsGet('ej_remote_host'); return !!(h && typeof h === 'object'); }
+function hostInviteCode(){
+  const h = lsGet('ej_remote_host');
+  if (h && h.inviteCode) return h.inviteCode;
+  if (S.vault && S.vault.survey && S.vault.survey.inviteCode) return S.vault.survey.inviteCode;
+  if (S.vault && S.vault.manitto && S.vault.manitto.inviteCode) return S.vault.manitto.inviteCode;
+  return '';
+}
+function remoteVaultDefault(){
+  return { unlocked: false, adminHash: '', tab: 'collect', survey: null, manitto: null, confirm: null, manittoOpen: false, busy: false, err: '' };
+}
+
+/* ── 참여자 설문 드래프트 (이 기기에만) ─────────────── */
+function remoteDraftKey(pid){ return 'ej_remote_draft:' + pid; }
+function loadRemoteDraft(pid){
+  const d = lsGet(remoteDraftKey(pid));
+  return (d && typeof d === 'object') ? Object.assign(emptyDraft(), d) : null;
+}
+function saveRemoteDraft(pid, d){ lsSet(remoteDraftKey(pid), d); }
+function clearRemoteDraft(pid){ lsDel(remoteDraftKey(pid)); }
+
+/* ── 홈 (공개 화면: 이름·완료 배지만) ─────────────── */
+function vHomeRemote(){
+  const ps = R.participants || [];
+  const done = ps.filter(function(p){ return p.submitted; }).length;
+  const total = ps.length;
+  const pct = total ? Math.round(done / total * 100) : 0;
+  const host = isHostDevice();
+  const chips = ps.map(function(p){
+    const isDone = !!p.submitted;
+    return '<button type="button" class="pchip ' + (isDone ? 'done' : 'todo') + '" onclick="pickName(\'' + p.id + '\')" aria-label="' + esc(p.name) + (isDone ? ' 완료' : ' 참여하기') + '">' +
+      '<span class="pchip-name">' + esc(p.name) + '</span>' +
+      '<span class="pchip-state">' + (isDone ? IC.check : IC.circle) + '<span>' + (isDone ? '완료' : '참여하기') + '</span></span>' +
+      '</button>';
+  }).join('');
+  const code = hostInviteCode();
+  const hostNote = host
+    ? '<section class="sec"><h2 class="sec-title sm">진행자 안내</h2>' +
+      '<ul class="steps-note">' +
+      '<li><b>1</b><span>참석자에게 <b>이 페이지 주소</b>와 <b>초대 코드</b>' + (code ? '(<b>' + esc(code) + '</b>)' : '') + '를 알려 주세요. 각자 폰에서 이름을 누르고 짧은 초대 코드를 넣으면 참여돼요.</span></li>' +
+      '<li><b>2</b><span>제출은 자동으로 구글 시트에 저장돼요. 참석자가 보낼 코드는 없어요.</span></li>' +
+      '<li><b>3</b><span>회식 당일 <b>금고 → 마니또·별명</b>에서 <b>현장 공개 모드</b>로 바꾸면 블라인드 테스트와 한 줄 평이 모두의 폰에서 열려요.</span></li>' +
+      '</ul>' +
+      '<button type="button" class="btn btn-outline btn-block" onclick="tabGo(\'vault\')">' + IC.lock + ' 진행자 금고 열기</button>' +
+      '</section>'
+    : '<section class="sec"><p class="sec-desc small">' + IC.lock + ' 설문 응답·마니또 배정·지은 별명은 회식 전까지 아무에게도 보이지 않아요. 여기서는 누가 참여를 마쳤는지만 보여요. 회식 당일 <b>현장 공개 모드</b>에서 별명 블라인드와 한 줄 평이 열려요.</p></section>';
+  return '<section class="sec">' +
+    '<div class="home-head"><h2 class="sec-title">참여 현황</h2><span class="home-count"><b>' + done + '</b> / ' + total + ' 참여 완료</span></div>' +
+    '<div class="progress" role="img" aria-label="' + total + '명 중 ' + done + '명 완료"><i style="width:' + pct + '%"></i></div>' +
+    '<p class="sec-desc small">내 이름을 눌러 설문·마니또·별명을 마쳐 주세요. 다 하면 구글 시트에 자동으로 저장돼요.</p>' +
+    '<div class="pgrid">' + chips + '</div>' +
+    '<p class="priv-note">' + IC.lock + '<span>완료 배지만 보이고, 안에 적은 내용은 아무에게도 보이지 않아요.</span></p>' +
+    '</section>' + hostNote;
+}
+
+/* ── 참여 흐름 (짧은 초대 코드 → 개인 PIN → 설문 → 뽑기 → 별명 → 자동 저장) ── */
+function surveyPayload(d){
+  const needT = TEMP_DRINKS.indexOf(d.drink) >= 0;
+  return {
+    main: d.main, mainEtc: d.main === '기타' ? (d.mainOther || '') : '',
+    dessert: d.dessert, dessertEtc: d.dessert === '기타' ? (d.dessertOther || '') : '',
+    drink: d.drink, drinkTemp: needT ? (d.drinkTemp || '') : '', drinkEtc: d.drink === '기타' ? (d.drinkOther || '') : '',
+    memo: d.note || ''
+  };
+}
+
+function vJoinRemote(){
+  const j = S.join; if (!j){ S.view = 'home'; return vHomeRemote(); }
+  const p = R.participants.find(x => x.id === j.pid);
+  if (!p){ S.join = null; S.view = 'home'; return vHomeRemote(); }
+  const name = esc(p.name);
+  const flowbar = '<div class="flowbar"><button type="button" class="btn btn-ghost btn-sm" onclick="lockOut()">← 나가기</button><span class="flowbar-name">' + name + ' 님</span></div>';
+  let inner = '';
+  if (j.step === 'invite') inner = jrInvite(name);
+  else if (j.step === 'pinset') inner = jrPinset(name);
+  else if (j.step === 'pinent') inner = jrPinent(name);
+  else if (j.step === 'survey') inner = joinSurvey(name);
+  else if (j.step === 'draw') inner = jrDraw(name, j);
+  else if (j.step === 'nickname') inner = jrNickname(name, j);
+  else if (j.step === 'done') inner = jrDone(name, j);
+  else if (j.step === 'view') inner = jrView(name, j);
+  else inner = jrInvite(name);
+  const showStep = ['invite', 'pinset', 'pinent', 'survey', 'draw', 'nickname'].indexOf(j.step) >= 0;
+  return flowbar + (showStep ? stepper(j.step === 'invite' ? 'pinset' : j.step) : '') + inner;
+}
+
+function jrInvite(name){
+  const j = S.join;
+  const saved = lsGet('ej_remote_invite') || '';
+  const val = (j.inviteInput != null) ? j.inviteInput : saved;
+  return '<section class="sec">' +
+    '<p class="step-kicker">초대 코드 확인</p>' +
+    '<h2 class="sec-title">' + name + ' 님, 초대 코드를 넣어 주세요</h2>' +
+    '<p class="sec-desc">진행자가 알려 준 <b>짧은 초대 코드</b>예요. 예: <b>8팀</b>, <b>2026</b></p>' +
+    '<label class="field-label" for="jrcode">초대 코드</label>' +
+    '<input class="input" id="jrcode" maxlength="16" autocomplete="off" placeholder="예: 8팀" value="' + esc(val) + '" onkeydown="enterGo(event,\'jrInviteSubmit\')">' +
+    '<p class="err" id="jerr" role="alert"' + (j.error ? '' : ' hidden') + '>' + esc(j.error || '') + '</p>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="jrInviteSubmit()"' + (j.busy ? ' disabled' : '') + '>' + (j.busy ? '확인 중…' : '다음') + '</button>' +
+    '</section>';
+}
+
+async function jrInviteSubmit(){
+  const j = S.join; if (!j || j.busy) return;
+  const code = ($('jrcode') ? $('jrcode').value : '').trim();
+  j.inviteInput = code;
+  if (!code){ return joinErr('초대 코드를 넣어 주세요.'); }
+  j.busy = true; j.error = '';
+  render();
+  try {
+    const d = await apiPost('participant_verify', { inviteCode: code, memberId: j.pid });
+    j.busy = false;
+    if (!d.ok){ j.error = d.message || '초대 코드를 확인하지 못했어요.'; render(); return; }
+    j.invite = code;
+    lsSet('ej_remote_invite', code);
+    j.step = d.pinSet ? 'pinent' : 'pinset';
+    render({ top: true });
+  } catch(e){
+    j.busy = false; j.error = e.message || String(e); render();
+  }
+}
+
+function jrPinset(name){
+  const j = S.join;
+  return '<section class="sec">' +
+    '<p class="step-kicker">첫 번째 · 본인 확인</p>' +
+    '<h2 class="sec-title">' + name + ' 님, 개인 PIN을 정해 주세요</h2>' +
+    '<p class="sec-desc">숫자 4자리예요. 내 설문과 뽑은 마니또, 지은 별명은 이 PIN으로만 다시 열 수 있어요. 진행자도 이 번호는 몰라요.</p>' +
+    '<label class="field-label" for="jpin1">PIN 4자리</label>' +
+    '<input id="jpin1" class="input pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" placeholder="••••" oninput="digitsOnly(this)">' +
+    '<label class="field-label" for="jpin2">PIN 한 번 더</label>' +
+    '<input id="jpin2" class="input pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" placeholder="••••" oninput="digitsOnly(this)" onkeydown="enterGo(event,\'jrPinSetSubmit\')">' +
+    '<p class="err" id="jerr" role="alert"' + (j.error ? '' : ' hidden') + '>' + esc(j.error || '') + '</p>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="jrPinSetSubmit()"' + (j.busy ? ' disabled' : '') + '>' + (j.busy ? '확인 중…' : '잠금 걸고 설문 시작') + '</button>' +
+    '</section>';
+}
+
+function jrPinent(name){
+  const j = S.join;
+  return '<section class="sec">' +
+    '<p class="step-kicker">본인 확인</p>' +
+    '<h2 class="sec-title">' + name + ' 님, 개인 PIN을 넣어 주세요</h2>' +
+    '<p class="sec-desc">아까 정한 4자리 PIN이 필요해요. 제출을 마쳤다면 내 기록을 다시 볼 수 있어요.</p>' +
+    '<label class="field-label" for="jpin1">PIN 4자리</label>' +
+    '<input id="jpin1" class="input pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="••••" oninput="digitsOnly(this)" onkeydown="enterGo(event,\'jrPinEnterSubmit\')">' +
+    '<p class="err" id="jerr" role="alert"' + (j.error ? '' : ' hidden') + '>' + esc(j.error || '') + '</p>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="jrPinEnterSubmit()"' + (j.busy ? ' disabled' : '') + '>' + (j.busy ? '확인 중…' : '확인') + '</button>' +
+    '</section>';
+}
+
+async function jrPinSetSubmit(){
+  const j = S.join; if (!j || j.busy) return;
+  const p1 = $('jpin1').value, p2 = $('jpin2').value;
+  if (!/^\d{4}$/.test(p1)) return joinErr('PIN은 숫자 4자리로 정해 주세요.');
+  if (p1 !== p2) return joinErr('두 번 적은 PIN이 서로 달라요.');
+  const hash = await remoteHashPin(p1, remoteMemberSalt(j.pid));
+  await jrVerify(hash);
+}
+async function jrPinEnterSubmit(){
+  const j = S.join; if (!j || j.busy) return;
+  const pin = $('jpin1').value;
+  if (!/^\d{4}$/.test(pin)) return joinErr('4자리 PIN을 넣어 주세요.');
+  const hash = await remoteHashPin(pin, remoteMemberSalt(j.pid));
+  await jrVerify(hash);
+}
+
+async function jrVerify(pinHash){
+  const j = S.join; if (!j || j.busy) return;
+  j.busy = true; j.error = '';
+  render();
+  try {
+    const d = await apiPost('participant_verify', { inviteCode: j.invite, memberId: j.pid, personalPinHash: pinHash, personalPinSalt: remoteMemberSalt(j.pid) });
+    j.busy = false;
+    if (!d.ok){ j.error = d.message || '확인하지 못했어요.'; render(); return; }
+    j.pinHash = pinHash;
+    j.targetName = d.assignedTargetName || '';
+    if (d.status === 'submitted'){
+      j.own = d.own || null;
+      j.step = 'view';
+      render({ top: true });
+      return;
+    }
+    const draft = loadRemoteDraft(j.pid);
+    j.draft = draft || emptyDraft();
+    if (draft && draft.surveyDone){ j.step = 'draw'; j.revealed = false; }
+    else j.step = 'survey';
+    render({ top: true });
+  } catch(e){
+    j.busy = false; j.error = e.message || String(e); render();
+  }
+}
+
+function jrDraw(name, j){
+  const tname = j.targetName || '';
+  if (!(j.revealed && tname)){
+    return '<section class="sec center">' +
+      '<p class="step-kicker">세 번째 · 마니또 뽑기</p>' +
+      '<h2 class="sec-title">봉투를 열어 마니또를 확인해 주세요</h2>' +
+      '<p class="sec-desc">본인을 제외한 한 분이 무작위로 정해져 있어요.<br>한 번 열면 바꿀 수 없으니 조용히 확인해 주세요.</p>' +
+      '<button type="button" class="env" onclick="drawReveal()" aria-label="봉투 열어 마니또 확인하기">' +
+      '<span class="env-flap" aria-hidden="true"></span>' +
+      '<span class="env-seal" aria-hidden="true">초판</span>' +
+      '<span class="env-cta">탭해서 봉투 열기</span>' +
+      '</button>' +
+      '<p class="sec-desc small">' + IC.lock + ' 이 내용은 ' + name + ' 님의 PIN으로만 다시 볼 수 있어요.</p>' +
+      '<p class="err" id="jerr" role="alert"' + (j.error ? '' : ' hidden') + '>' + esc(j.error || '') + '</p>' +
+      '</section>';
+  }
+  return '<section class="sec center">' +
+    '<p class="step-kicker">세 번째 · 마니또 뽑기</p>' +
+    '<div class="reveal-card">' +
+    '<span class="reveal-cap">당신의 마니또</span>' +
+    '<span class="reveal-name">' + esc(tname) + '</span>' +
+    '<span class="reveal-note">비밀로 간직해 주세요. 이제 이 분을 위한 별명을 지어 볼 차례예요.</span>' +
+    '</div>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="gotoNickname()">별명 지으러 가기 →</button>' +
+    '</section>';
+}
+
+function jrNickname(name, j){
+  const tname = j.targetName || '';
+  const nk = j.draft.nick || '';
+  const nh = j.draft.hint || '';
+  return '<section class="sec">' +
+    '<p class="step-kicker">네 번째 · 별명 짓기</p>' +
+    '<h2 class="sec-title">' + esc(tname) + ' 님의 별명을 지어 주세요</h2>' +
+    '<p class="sec-desc">회식 당일, 별명과 한 줄 힌트만 보고 주인을 맞히는 <b>블라인드 테스트</b>가 열려요. 이름·직책이 그대로 드러나지 않는 은근한 별명이 재밌어요.</p>' +
+    '<div class="plaque preview" aria-hidden="true">' +
+    '<span class="plaque-top">미식가</span>' +
+    '<span class="plaque-nick' + (nk ? '' : ' ph') + '" id="pv-nick">' + esc(nk || '별명 미리보기') + '</span>' +
+    '<span class="plaque-hint' + (nh ? '' : ' ph') + '" id="pv-hint">' + esc(nh || '한 줄 힌트 미리보기') + '</span>' +
+    '</div>' +
+    '<label class="field-label" for="nk-in">별명</label>' +
+    '<input class="input" id="nk-in" maxlength="16" placeholder="예: 문제 많은 언니" value="' + esc(nk) + '" oninput="nickPreview()">' +
+    '<label class="field-label" for="nh-in">한 줄 힌트 <span class="opt-tag">권장</span></label>' +
+    '<input class="input" id="nh-in" maxlength="34" placeholder="예: 성격 말고, 보유 문항 얘기입니다." value="' + esc(nh) + '" oninput="nickPreview()">' +
+    '<p class="sec-desc small">힌트에 이름·직책을 그대로 쓰면 바로 들통나니 살짝 돌려 말해 주세요.</p>' +
+    '<p class="err" id="jerr" role="alert"' + (j.error ? '' : ' hidden') + '>' + esc(j.error || '') + '</p>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="nickSubmit()"' + (j.busy ? ' disabled' : '') + '>' + (j.busy ? '구글 시트에 저장 중…' : '봉인하고 제출하기') + '</button>' +
+    '</section>';
+}
+
+async function jrSubmit(){
+  const j = S.join; if (!j || j.busy) return;
+  j.busy = true; j.error = '';
+  render();
+  try {
+    const d = await apiPost('participant_submit', {
+      inviteCode: j.invite, memberId: j.pid, personalPinHash: j.pinHash,
+      survey: surveyPayload(j.draft), nickname: j.draft.nick || '', hint: j.draft.hint || ''
+    });
+    j.busy = false;
+    if (!d.ok){ j.error = d.message || '저장하지 못했어요.'; render(); return; }
+    if (d.assignedTargetName) j.targetName = d.assignedTargetName;
+    j.submittedAt = d.submittedAt || nowISO();
+    j.step = 'done';
+    clearRemoteDraft(j.pid);
+    await refreshPublic(true);
+    render({ top: true });
+  } catch(e){
+    j.busy = false; j.error = e.message || String(e); render();
+  }
+}
+
+function jrDone(name, j){
+  return '<section class="sec center">' +
+    '<div class="seal-big" aria-hidden="true"><span>초판</span></div>' +
+    '<h2 class="sec-title">봉인 완료</h2>' +
+    '<p class="sec-desc">' + name + ' 님의 설문·마니또·별명이 <b>구글 시트에 자동으로 저장됐어요</b>.<br>진행자에게 따로 보낼 코드는 없어요.</p>' +
+    '<div class="mini-card">' +
+    '<span class="mini-cap">당신의 마니또</span><b>' + esc(j.targetName || '—') + '</b>' +
+    (j.draft && j.draft.nick ? '<span class="mini-cap">지은 별명</span><b class="serif">' + esc(j.draft.nick) + '</b>' + (j.draft.hint ? '<span class="mini-hint">“' + esc(j.draft.hint) + '”</span>' : '') : '') +
+    '</div>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="lockOut()">확인 · 홈으로</button>' +
+    '</section>';
+}
+
+function jrView(name, j){
+  const own = j.own || {};
+  const sv = own.survey || {};
+  const drinkTxt = sv.drink === '기타' ? ('기타 · ' + (sv.drinkEtc || '')) : ((DRINK_LABEL[sv.drink] || sv.drink || '—') + (sv.drinkTemp ? ' (' + sv.drinkTemp + ')' : ''));
+  const rows = [
+    ['메인 메뉴', sv.main === '기타' ? ('기타 · ' + (sv.mainEtc || '')) : (sv.main || '—')],
+    ['디저트', sv.dessert === '기타' ? ('기타 · ' + (sv.dessertEtc || '')) : (DESSERT_LABEL[sv.dessert] || sv.dessert || '—')],
+    ['음료', drinkTxt],
+    ['메모', sv.memo || '—']
+  ];
+  return '<section class="sec">' +
+    '<p class="step-kicker">제출 완료</p>' +
+    '<h2 class="sec-title">' + name + ' 님의 기록</h2>' +
+    '<p class="sec-desc small">' + fmtDT(own.submittedAt || j.submittedAt || '') + ' 제출 · 제출 후에는 수정할 수 없어요.</p>' +
+    '<dl class="kv">' + rows.map(r => '<div class="kv-row"><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>' +
+    '<div class="mini-card">' +
+    '<span class="mini-cap">당신의 마니또</span><b>' + esc(j.targetName || '—') + '</b>' +
+    '<span class="mini-cap">' + esc(j.targetName || '') + ' 님에게 지은 별명</span><b class="serif">' + esc(own.nickname || '—') + '</b>' +
+    (own.hint ? '<span class="mini-hint">“' + esc(own.hint) + '”</span>' : '') +
+    '</div>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="lockOut()">홈으로</button>' +
+    '</section>';
+}
+
+/* ── 진행자 설정 (처음 설정 · 금고 → 설정에서 수정) ─────────── */
+function startRemoteSetup(edit){
+  const srvInvite = (S.vault && S.vault.survey && S.vault.survey.inviteCode) || (S.vault && S.vault.manitto && S.vault.manitto.inviteCode) || '';
+  if (edit && R.configured){
+    const parts = (R.participants || []).map(function(p){ return { id: p.id, name: p.name }; });
+    let max = 0;
+    parts.forEach(function(p){ const m = /^p(\d+)$/.exec(p.id || ''); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+    S.rsetup = {
+      edit: true,
+      subtitle: R.subtitle || '', time: R.time || '', place: R.place || '',
+      parts: parts, invite: srvInvite || hostInviteCode() || '',
+      idSeq: max + 1, busy: false, err: ''
+    };
+  } else {
+    S.rsetup = {
+      edit: false,
+      subtitle: 'YBM 편집2국 수학참고서팀 · 8팀',
+      time: '평일 점심 12:30~14:00',
+      place: '먼슬리브 루프탑 라운지',
+      parts: ['대표이사', '상무', '차장 ①', '차장 ②', '대리', '사원 ①', '사원 ②'].map(function(n, i){ return { id: 'p' + (i + 1), name: n }; }),
+      invite: '',
+      idSeq: 8, busy: false, err: ''
+    };
+  }
+}
+
+function vSetupRemote(){
+  if (R.configured){ S.view = 'home'; return vHomeRemote(); }
+  if (!S.rsetup) startRemoteSetup(false);
+  return '<section class="sec" id="landing">' +
+    '<p class="step-kicker">처음 열었어요</p>' +
+    '<h2 class="sec-title">『취향의 초판』 · 구글 시트 자동 저장 모드</h2>' +
+    '<p class="sec-desc">이 페이지는 <b>구글 시트</b>와 실시간으로 연결돼요. 아직 모임 설정이 없어요. 진행자가 아래에서 처음 한 번만 설정하면, 참석자가 각자 폰에서 설문·마니또·별명을 마치는 순간 <b>진행자 구글 시트에 자동으로</b> 저장돼요.</p>' +
+    '<p class="sec-desc small">참석자는 진행자가 알려 준 페이지 주소와 짧은 초대 코드로 참여해요.</p>' +
+    '</section>' + rSetupFormHTML();
+}
+
+function rSetupFormHTML(){
+  const s = S.rsetup;
+  if (!s) return '';
+  const editing = !!s.edit;
+  return '<section class="sec" id="setup-form">' +
+    '<h2 class="sec-title' + (editing ? ' sm' : '') + '">' + (editing ? '회식 정보 · 참석자 · 초대 코드' : '진행자 설정') + '</h2>' +
+    '<p class="sec-desc small">참석자 이름은 기본 직책으로 채워 두었어요. 실제 이름이나 부르는 호칭으로 바꿔 주세요. 구글 시트에 자동 저장되는 모임이에요.</p>' +
+
+    '<label class="field-label" for="su-team">모임 이름</label>' +
+    '<input class="input" id="su-team" maxlength="40" value="' + esc(s.subtitle) + '" oninput="S.rsetup.subtitle=this.value">' +
+    '<div class="field-2">' +
+    '<div><label class="field-label" for="su-when">일시</label>' +
+    '<input class="input" id="su-when" maxlength="40" value="' + esc(s.time) + '" oninput="S.rsetup.time=this.value"></div>' +
+    '<div><label class="field-label" for="su-where">장소</label>' +
+    '<input class="input" id="su-where" maxlength="40" value="' + esc(s.place) + '" oninput="S.rsetup.place=this.value"></div>' +
+    '</div>' +
+
+    '<span class="field-label">참석자 <span class="opt-tag">' + s.parts.length + '명</span></span>' +
+    '<div class="names">' +
+    s.parts.map(function(p, i){
+      return '<div class="name-row">' +
+        '<span class="name-no">' + String(i + 1).padStart(2, '0') + '</span>' +
+        '<input class="input" maxlength="14" value="' + esc(p.name) + '" placeholder="이름" aria-label="참석자 ' + (i + 1) + ' 이름" oninput="S.rsetup.parts[' + i + '].name=this.value">' +
+        '<button type="button" class="icon-btn" aria-label="참석자 ' + (i + 1) + ' 빼기" onclick="rSetupRemoveName(' + i + ')"' + (s.parts.length <= 2 ? ' disabled' : '') + '>' + IC.x + '</button>' +
+        '</div>';
+    }).join('') +
+    '</div>' +
+    '<button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="rSetupAddName()">＋ 참석자 추가</button>' +
+
+    '<div class="pin-block">' +
+    '<label class="field-label" for="su-invite">초대 코드 <span class="opt-tag">짧게 2~8자</span></label>' +
+    '<input class="input" id="su-invite" maxlength="16" autocomplete="off" placeholder="예: 8팀, 2026" value="' + esc(s.invite) + '" oninput="S.rsetup.invite=this.value">' +
+    '<p class="sec-desc small">참석자가 참여할 때 넣는 짧은 코드예요. 이름·직책이 드러나지 않게 자유롭게 정해 주세요.</p>' +
+    '</div>' +
+
+    '<div class="pin-block">' +
+    (editing ? '<p class="sec-desc small">PIN을 바꾸려면 아래에 새 PIN을 적어 주세요. 그대로 두려면 비워 두세요.</p>' : '') +
+    '<label class="field-label" for="su-pin">' + (editing ? '새 진행자 PIN' : '진행자 PIN') + ' · 숫자 4자리</label>' +
+    '<input id="su-pin" class="input pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="new-password" oninput="digitsOnly(this)">' +
+    '<label class="field-label" for="su-pin2">PIN 한 번 더</label>' +
+    '<input id="su-pin2" class="input pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="new-password" oninput="digitsOnly(this)">' +
+    '</div>' +
+
+    '<p class="err" id="suerr" role="alert"' + (s.err ? '' : ' hidden') + '>' + esc(s.err || '') + '</p>' +
+    '<button type="button" class="btn btn-primary btn-block" onclick="rSetupSave()"' + (s.busy ? ' disabled' : '') + '>' + (s.busy ? '저장 중…' : (editing ? '변경 저장하기' : '설정 완료하고 시작하기')) + '</button>' +
+    (editing ? '<button type="button" class="btn btn-outline btn-block" onclick="vaultSetTab(\'collect\')">← 금고로 돌아가기</button>' : '') +
+    '</section>';
+}
+
+function rSetupAddName(){
+  const s = S.rsetup; if (!s || s.parts.length >= 20) return;
+  let k = s.idSeq || (s.parts.length + 1);
+  while (s.parts.some(function(p){ return p.id === 'p' + k; })) k++;
+  s.idSeq = k + 1;
+  s.parts.push({ id: 'p' + k, name: '' });
+  render();
+}
+function rSetupRemoveName(i){
+  const s = S.rsetup; if (!s || s.parts.length <= 2) return;
+  s.parts.splice(i, 1);
+  render();
+}
+
+async function rSetupSave(){
+  const s = S.rsetup; if (!s || s.busy) return;
+  s.subtitle = ($('su-team') ? $('su-team').value : '').trim();
+  s.time = ($('su-when') ? $('su-when').value : '').trim();
+  s.place = ($('su-where') ? $('su-where').value : '').trim();
+  document.querySelectorAll('#setup-form .name-row input').forEach(function(el, i){ if (i < s.parts.length) s.parts[i].name = el.value.trim(); });
+  s.invite = ($('su-invite') ? $('su-invite').value : '').trim();
+  const pin1 = $('su-pin') ? $('su-pin').value : '';
+  const pin2 = $('su-pin2') ? $('su-pin2').value : '';
+  const fail = function(msg){ s.busy = false; s.err = msg; render(); };
+
+  if (s.parts.some(function(p){ return !p.name; })) return fail('참석자 이름을 모두 채워 주세요.');
+  if (new Set(s.parts.map(function(p){ return p.name; })).size !== s.parts.length) return fail('참석자 이름이 서로 겹쳐요. 구분되게 적어 주세요.');
+  if (s.parts.length < 2) return fail('마니또를 돌리려면 참석자가 2명 이상 필요해요.');
+  if (!s.invite) return fail('초대 코드를 정해 주세요. 예: 8팀, 2026');
+  if (/\s/.test(s.invite)) return fail('초대 코드에는 띄어쓰기를 넣을 수 없어요.');
+  if (s.invite.length > 16) return fail('초대 코드는 16자까지 쓸 수 있어요.');
+
+  let newHash = '';
+  if (!s.edit){
+    if (!/^\d{4}$/.test(pin1)) return fail('진행자 PIN은 숫자 4자리로 정해 주세요.');
+    if (pin1 !== pin2) return fail('두 번 적은 PIN이 서로 달라요.');
+    newHash = await remoteHashPin(pin1, REMOTE_SALT_ADMIN);
+  } else if (pin1 || pin2){
+    if (!/^\d{4}$/.test(pin1)) return fail('새 PIN은 숫자 4자리로 정해 주세요.');
+    if (pin1 !== pin2) return fail('두 번 적은 새 PIN이 서로 달라요.');
+    newHash = await remoteHashPin(pin1, REMOTE_SALT_ADMIN);
+  }
+  const authHash = s.edit ? ((S.vault && S.vault.adminHash) || '') : newHash;
+  if (!authHash) return fail('진행자 인증이 풀렸어요. 금고를 다시 열어 주세요.');
+
+  s.err = ''; s.busy = true; render();
+  try {
+    const payload = {
+      subtitle: s.subtitle, time: s.time, place: s.place,
+      participants: s.parts.map(function(p){ return { id: p.id, name: p.name }; }),
+      inviteCode: s.invite, adminPinHash: authHash
+    };
+    if (s.edit && newHash) payload.newAdminPinHash = newHash;
+    const d = await apiPost('admin_setup', payload);
+    if (!d.ok){ s.busy = false; s.err = d.message || '저장하지 못했어요.'; render(); return; }
+    lsSet('ej_remote_host', { inviteCode: s.invite, at: nowISO() });
+    if (!s.edit){
+      S.rsetup = null;
+      S.vault = remoteVaultDefault();
+      await refreshPublic(true);
+      S.view = 'home';
+      S.flash = '설정이 끝났어요. 참석자에게 이 페이지 주소와 초대 코드 「' + s.invite + '」를 알려 주세요.';
+      render({ top: true });
+    } else {
+      if (newHash && S.vault) S.vault.adminHash = newHash;
+      S.rsetup = null;
+      await refreshPublic(true);
+      if (S.vault) S.vault.busy = false;
+      S.flash = '설정을 저장했어요.';
+      render({ top: true });
+    }
+  } catch(e){ s.busy = false; s.err = e.message || String(e); render(); }
+}
+
+/* ── 진행자 금고 (설문 결과 → 바로, 마니또·별명 → 한 번 더 확인) ── */
+function vVaultRemote(){
+  if (!R.configured) return vSetupRemote();
+  if (!S.vault || !S.vault.unlocked){
+    const v = S.vault || {};
+    return '<section class="sec center">' +
+      '<div class="lockmark" aria-hidden="true">' + IC.lock + '</div>' +
+      '<p class="step-kicker">진행자 전용</p>' +
+      '<h2 class="sec-title">진행자 금고</h2>' +
+      '<p class="sec-desc">진행자 PIN 4자리를 넣어야 열려요.<br>안에서 설문 결과(메뉴 집계)를 바로 보고, 마니또 배정·지은 별명은 안쪽 잠금에서 한 번 더 확인해 열어요.</p>' +
+      '<input id="apin" class="input pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" oninput="digitsOnly(this)" onkeydown="enterGo(event,\'adminUnlock\')">' +
+      '<p class="err" id="aerr" role="alert"' + (v.err ? '' : ' hidden') + '>' + esc(v.err || '') + '</p>' +
+      '<button type="button" class="btn btn-primary btn-block" onclick="adminUnlock()"' + (v.busy ? ' disabled' : '') + '>' + (v.busy ? '확인 중…' : '금고 열기') + '</button>' +
+      '</section>';
+  }
+  const t = S.vault.tab || 'collect';
+  const tabs = [['collect', '설문 결과'], ['manitto', '마니또·별명'], ['settings', '설정']];
+  let body = '';
+  if (t === 'collect') body = vaultCollect();
+  else if (t === 'manitto') body = vaultManittoRemote();
+  else body = vaultSettingsRemote();
+  return '<div class="vault-head">' +
+    '<span class="vault-title">' + IC.lock + ' 진행자 금고</span>' +
+    '<button type="button" class="btn btn-ghost btn-sm" onclick="vaultLock()">금고 잠그기</button>' +
+    '</div>' +
+    '<div class="subtabs" role="tablist">' +
+    tabs.map(function(tb){ return '<button type="button" role="tab" aria-selected="' + (t === tb[0]) + '" class="subtab' + (t === tb[0] ? ' on' : '') + '" onclick="vaultSetTab(\'' + tb[0] + '\')">' + tb[1] + '</button>'; }).join('') +
+    '</div>' + body;
+}
+
+async function vaultRefreshSurvey(){
+  if (!REMOTE || !S.vault || !S.vault.adminHash || S.vault.busy) return;
+  S.vault.busy = true; render();
+  try {
+    const d = await apiPost('admin_survey', { adminPinHash: S.vault.adminHash });
+    if (!d.ok){ S.vault.busy = false; S.flash = d.message || '새로고침하지 못했어요.'; render(); return; }
+    S.vault.survey = d; S.vault.busy = false;
+    await refreshPublic(true);
+    S.flash = '구글 시트에서 최신 집계를 불러왔어요.';
+    render();
+  } catch(e){ S.vault.busy = false; S.flash = e.message || String(e); render(); }
+}
+
+async function openManittoVaultRemote(){
+  if (!S.vault || !S.vault.adminHash || S.vault.busy) return;
+  S.vault.busy = true; render();
+  try {
+    const d = await apiPost('admin_manitto', { adminPinHash: S.vault.adminHash, confirm: true });
+    S.vault.busy = false;
+    if (!d.ok){ S.flash = d.message || '마니또 배정을 불러오지 못했어요.'; render(); return; }
+    S.vault.manitto = d; S.vault.manittoOpen = true;
+    render({ top: true });
+  } catch(e){ S.vault.busy = false; S.flash = e.message || String(e); render(); }
+}
+
+async function reloadManittoVault(){
+  if (!S.vault || !S.vault.adminHash || S.vault.busy) return;
+  S.vault.busy = true; render();
+  try {
+    const d = await apiPost('admin_manitto', { adminPinHash: S.vault.adminHash, confirm: true });
+    S.vault.busy = false;
+    if (!d.ok){ S.flash = d.message || '새로고침하지 못했어요.'; render(); return; }
+    S.vault.manitto = d;
+    await refreshPublic(true);
+    render();
+  } catch(e){ S.vault.busy = false; S.flash = e.message || String(e); render(); }
+}
+
+function vaultManittoRemote(){
+  const c = S.vault;
+  if (!c) return '';
+  if (!c.manittoOpen){
+    return '<section class="sec center">' +
+      '<div class="lockmark" aria-hidden="true">' + IC.lock + '</div>' +
+      '<p class="step-kicker">한 겹 더 잠긴 금고</p>' +
+      '<h2 class="sec-title">마니또·별명 금고</h2>' +
+      '<p class="sec-desc"><b>회식 전 비공개 권장</b> — 메뉴 설문을 확인하다가 실수로 마니또 배정과 지은 별명이 눈에 들어오지 않게 따로 잠가 두었어요.</p>' +
+      '<p class="sec-desc small">회식 전에는 열지 않는 걸 추천해요. 회식 당일 블라인드 테스트를 준비할 때 열어 주세요.</p>' +
+      '<button type="button" class="btn btn-outline btn-block" onclick="openManittoVault()"' + (c.busy ? ' disabled' : '') + '>' + IC.lock + (c.busy ? ' 불러오는 중…' : ' 마니또·별명 확인하기 (회식 전 비공개 권장)') + '</button>' +
+      '</section>';
+  }
+  const d = c.manitto || { rows: [], valid: false, revealGiver: true, inviteCode: '' };
+  const rows = (d.rows || []).map(function(r){
+    let cls = 'wait';
+    if (r.status === '제출 완료') cls = 'ok';
+    else if (r.status === '뽑기 완료' || r.status === '별명 짓는 중') cls = 'doing';
+    const nickCell = r.nickname
+      ? '<b class="serif">' + esc(r.nickname) + '</b>' + (r.hint ? '<br><span class="hint">“' + esc(r.hint) + '”</span>' : '')
+      : '<span class="dim">—</span>';
+    return '<tr><th scope="row">' + esc(r.giverName) + '</th><td>' + (r.targetName ? esc(r.targetName) : '—') + '</td><td>' + nickCell + '</td><td><span class="pill-sm ' + cls + '">' + esc(r.status || '—') + '</span></td></tr>';
+  }).join('');
+
+  const phaseLive = R.phase === 'live';
+  const confirm = c.confirm;
+  let phasePanel = '<section class="sec">' +
+    '<h2 class="sec-title sm">현장 공개 모드</h2>' +
+    '<p class="sec-desc">지금은 <b>' + (phaseLive ? '현장 공개 중' : '회식 전 잠금') + '</b> 상태예요. ' +
+    (phaseLive ? '모든 폰에서 블라인드 테스트와 한 줄 평이 열려 있어요.' : '현장 공개 모드로 바꾸면 참석자 누구나 블라인드 테스트와 한 줄 평을 열 수 있어요.') + '</p>' +
+    '<label class="switch-row"><input type="checkbox"' + (d.revealGiver !== false ? ' checked' : '') + ' onchange="toggleBlindGiverRemote(this.checked)"><span>정답 공개 때 마니또(별명을 지어 준 사람)까지 보여 주기</span></label>';
+  if (confirm === 'live'){
+    phasePanel += '<div class="confirm-box"><p>현장 공개 모드로 전환할까요? 이제 참석자 모두의 폰에서 블라인드 테스트와 한 줄 평이 열려요.</p>' +
+      '<div class="btn-row"><button type="button" class="btn btn-primary btn-sm" onclick="applyPhase(\'live\')"' + (c.busy ? ' disabled' : '') + '>전환하기</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="cancelPhase()">취소</button></div></div>';
+  } else if (!phaseLive){
+    phasePanel += '<button type="button" class="btn btn-primary btn-block" onclick="askPhase(\'live\')">현장 공개 모드로 전환</button>';
+  }
+  if (confirm === 'pre'){
+    phasePanel += '<div class="confirm-box"><p>회식 전 잠금으로 되돌릴까요? 블라인드 테스트와 한 줄 평이 다시 잠겨요.</p>' +
+      '<div class="btn-row"><button type="button" class="btn btn-primary btn-sm" onclick="applyPhase(\'pre\')"' + (c.busy ? ' disabled' : '') + '>되돌리기</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="cancelPhase()">취소</button></div></div>';
+  } else if (phaseLive){
+    phasePanel += '<button type="button" class="btn btn-outline btn-block" onclick="askPhase(\'pre\')">회식 전 잠금으로 되돌리기</button>';
+  }
+  phasePanel += '</section>';
+
+  const code = d.inviteCode || hostInviteCode() || '';
+  const inviteSec = '<section class="sec">' +
+    '<h2 class="sec-title sm">초대 코드</h2>' +
+    '<p class="sec-desc small">참석자에게 이 페이지 주소와 함께 알려 주세요. 받은 분은 이름을 누르고 초대 코드를 넣으면 참여할 수 있어요.</p>' +
+    '<div class="mini-card"><span class="mini-cap">초대 코드</span><b class="serif" style="font-size:28px">' + esc(code || '—') + '</b></div>' +
+    '<p class="sec-desc small">제출은 자동으로 구글 시트에 저장돼요. 참석자가 보낼 코드(EC1)는 없어요.</p>' +
+    '</section>';
+
+  return '<div class="vault-head" style="margin-top:0">' +
+    '<span class="vault-title sm">' + IC.lock + ' 마니또·별명 금고 · 열림</span>' +
+    '<button type="button" class="btn btn-ghost btn-sm" onclick="hideManittoVault()">다시 가리기</button>' +
+    '</div>' +
+    '<section class="sec">' +
+    '<div class="home-head"><h2 class="sec-title sm">마니또 배정표</h2><span class="pill-sm ' + (d.valid ? 'ok' : 'wait') + '">' + (d.valid ? '본인 제외 · 중복 없음' : '배정 없음') + '</span></div>' +
+    '<p class="sec-desc small">마니또(준 사람) → 받는 대상 · 지은 별명 순서예요. 회식 전까지 이 표는 금고에서만 보여요.</p>' +
+    '<div class="table-wrap"><table class="tbl"><thead><tr><th>마니또</th><th>대상</th><th>지은 별명 · 힌트</th><th>상태</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<button type="button" class="btn btn-outline btn-block" onclick="reloadManittoVault()"' + (c.busy ? ' disabled' : '') + '>' + (c.busy ? '불러오는 중…' : '↻ 새로고침') + '</button>' +
+    '</section>' + phasePanel + inviteSec;
+}
+
+async function toggleBlindGiverRemote(val){
+  if (!S.vault || !S.vault.adminHash || S.vault.busy) return;
+  S.vault.busy = true; render();
+  try {
+    const d = await apiPost('admin_phase', { adminPinHash: S.vault.adminHash, revealGiver: !!val });
+    S.vault.busy = false;
+    if (!d.ok){ S.flash = d.message || '바꾸지 못했어요.'; render(); return; }
+    if (S.vault.manitto) S.vault.manitto.revealGiver = d.revealGiver;
+    if (S.blindState) S.blindState.revealGiver = d.revealGiver;
+    S.flash = d.revealGiver ? '정답 공개 때 마니또까지 보여 줘요.' : '정답 공개 때 마니또(별명을 지어 준 사람)는 숨겨요.';
+    render();
+  } catch(e){ S.vault.busy = false; S.flash = e.message || String(e); render(); }
+}
+
+function vaultSettingsRemote(){
+  if (!S.rsetup || !S.rsetup.edit) startRemoteSetup(true);
+  const src = apiSource();
+  return rSetupFormHTML() +
+    '<section class="sec">' +
+    '<h2 class="sec-title sm">구글 시트 연동</h2>' +
+    '<p class="sec-desc small">이 앱은 <b>구글 시트 실시간 연동 모드</b>로 동작해요. 설문·마니또 배정·별명·블라인드 투표·한 줄 평이 모두 진행자의 구글 시트에 자동 저장돼요.</p>' +
+    '<p class="sec-desc small" style="word-break:break-all">연동 주소: ' + esc(API) + '</p>' +
+    (src === 'storage' || src === 'query' ? '<button type="button" class="btn btn-outline btn-sm" style="margin-top:10px" onclick="clearStoredApi()">이 기기에서 연동 해제(로컬 모드로)</button>' : '') +
+    '</section>';
+}
+
+/* ── 블라인드 테스트 (현장 공개 모드 · 모든 폰 동기화) ── */
+function currentBlindRemote(){
+  const B = S.blindState;
+  if (!B || !B.cards || !B.cards.length) return null;
+  if (!S.blind) S.blind = { idx: 0, askPin: false, pinErr: '' };
+  const idx = Math.min(Math.max(S.blind.idx || 0, 0), B.cards.length - 1);
+  S.blind.idx = idx;
+  return { cards: B.cards, idx: idx, card: B.cards[idx], ps: B.participants || R.participants || [] };
+}
+
+async function loadBlind(reshuffle){
+  if (!REMOTE) return;
+  if (R.phase !== 'live'){ S.blindState = null; render(); return; }
+  try {
+    const d = await apiPost('blind_state', reshuffle ? { reshuffle: true } : {});
+    if (d && d.ok && d.phase === 'live'){
+      S.blindState = d; S.blindErr = '';
+    } else if (d && d.ok){
+      R.phase = 'locked'; S.blindState = null; S.blindErr = '';
+    } else {
+      S.blindErr = (d && d.message) || '불러오지 못했어요.';
+    }
+  } catch(e){ S.blindErr = e.message || String(e); }
+  render();
+}
+
+function vBlindRemote(){
+  if (R.phase !== 'live'){
+    return '<section class="sec center">' +
+      '<div class="lockmark" aria-hidden="true">' + IC.lock + '</div>' +
+      '<p class="step-kicker">별명 블라인드 테스트</p>' +
+      '<h2 class="sec-title">회식 전에는 잠겨 있어요</h2>' +
+      '<p class="sec-desc">진행자가 <b>현장 공개 모드</b>로 바꾸면 열려요.<br>그때까지 설문·마니또·별명은 누구도 볼 수 없어요.</p>' +
+      '</section>';
+  }
+  if (S.blindErr && !S.blindState){
+    return '<section class="sec center"><p class="sec-desc">' + esc(S.blindErr) + '</p>' +
+      '<button type="button" class="btn btn-outline btn-block" onclick="loadBlind()">다시 불러오기</button></section>';
+  }
+  if (!S.blindState){
+    return '<section class="sec center"><p class="sec-desc">별명 카드를 불러오는 중…</p></section>';
+  }
+  const st = currentBlindRemote();
+  if (!st){
+    return '<section class="sec center"><div class="lockmark" aria-hidden="true">' + IC.lock + '</div>' +
+      '<h2 class="sec-title">아직 열 별명 카드가 없어요</h2>' +
+      '<p class="sec-desc">참석자들이 별명을 제출하면 여기에 카드가 한 장씩 나타나요.</p></section>';
+  }
+  const B = S.blindState;
+  const cards = st.cards, idx = st.idx, card = st.card, ps = st.ps;
+  const revealed = !!card.revealed;
+  const counts = card.counts || {};
+  const totalVotes = card.total || 0;
+  const stack = sessionStack();
+  const canUndo = !revealed && stack.some(function(x){ return x.cardId === card.id; });
+  const revealGiver = !!B.revealGiver;
+  const hostMode = !!(S.blind && S.blind.adminHash);
+
+  const trows = ps.map(function(p){ return { p: p, n: counts[p.id] || 0 }; }).sort(function(a, b){ return b.n - a.n; });
+  const maxN = Math.max(1, trows.reduce(function(m, r){ return Math.max(m, r.n); }, 0));
+  const tallyRows = trows.map(function(r){
+    const isCorrect = revealed && r.p.id === card.targetId;
+    return '<div class="tally-row' + (isCorrect ? ' correct' : '') + '">' +
+      '<span class="tally-name">' + esc(r.p.name) + (isCorrect ? ' ✓' : '') + '</span>' +
+      '<div class="tally-bar"><i style="width:' + (r.n ? Math.round(r.n / maxN * 100) : 0) + '%"></i></div>' +
+      '<span class="tally-n">' + r.n + '표</span></div>';
+  }).join('');
+
+  const tp = card.targetId ? ps.find(function(x){ return x.id === card.targetId; }) : null;
+  const gp = card.giverId ? ps.find(function(x){ return x.id === card.giverId; }) : null;
+  const allRev = cards.every(function(c){ return c.revealed; });
+
+  let revealPanel = '';
+  if (revealed){
+    revealPanel = '<section class="reveal-panel">' +
+      '<span class="stamp" aria-hidden="true">정답</span>' +
+      '<p class="reveal-label">이 별명의 주인공</p>' +
+      '<p class="reveal-name">' + esc(tp ? tp.name : '—') + '</p>' +
+      (revealGiver && gp
+        ? '<p class="reveal-giver">이 별명을 지어 준 마니또는 <b>' + esc(gp.name) + '</b> 님</p>'
+        : '<p class="reveal-giver dim">' + (revealGiver ? '' : '마니또(지어 준 사람)는 진행자가 허용하면 함께 보여요.') + '</p>') +
+      '</section>';
+  }
+
+  const dots = cards.map(function(c, i){
+    return '<button type="button" class="dot' + (i === idx ? ' on' : '') + (c.revealed ? ' done' : '') + '" aria-label="' + (i + 1) + '번째 카드' + (c.revealed ? ' (공개됨)' : '') + '" onclick="blindGoto(' + i + ')"></button>';
+  }).join('');
+
+  const guessHTML = revealed ? '' :
+    '<h3 class="guess-title">이 별명, 누구의 것일까요? <span class="dim">탭해서 한 표</span></h3>' +
+    '<div class="guess-grid">' + ps.map(function(p){
+      return '<button type="button" class="guess-btn" onclick="blindVote(\'' + p.id + '\')">' + esc(p.name) + '</button>';
+    }).join('') + '</div>';
+
+  let pinBox = '';
+  if (!revealed && S.blind && S.blind.askPin){
+    pinBox = '<div class="confirm-box"><p>정답 공개는 진행자만 할 수 있어요. 진행자 PIN 4자리를 넣어 주세요.</p>' +
+      '<input id="rpin" class="input pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" oninput="digitsOnly(this)" onkeydown="enterGo(event,\'rRevealPinSubmit\')">' +
+      (S.blind.pinErr ? '<p class="err" role="alert">' + esc(S.blind.pinErr) + '</p>' : '') +
+      '<div class="btn-row" style="margin-top:10px">' +
+      '<button type="button" class="btn btn-primary btn-sm" onclick="rRevealPinSubmit()"' + (S.revealBusy ? ' disabled' : '') + '>' + (S.revealBusy ? '확인 중…' : '정답 공개하기') + '</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="rCancelRevealPin()">취소</button>' +
+      '</div></div>';
+  }
+
+  const navHTML = '<div class="nav-row">' +
+    '<button type="button" class="btn btn-outline" onclick="blindPrev()"' + (idx === 0 ? ' disabled' : '') + '>← 이전</button>' +
+    (revealed
+      ? (idx < cards.length - 1
+        ? '<button type="button" class="btn btn-primary" onclick="blindNext()">다음 카드 →</button>'
+        : '<button type="button" class="btn btn-primary" disabled>마지막 카드</button>')
+      : '<button type="button" class="btn btn-primary" onclick="blindRevealNow()"' + (S.revealBusy ? ' disabled' : '') + '>정답 공개</button>') +
+    '</div>';
+
+  let summary = '';
+  if (allRev){
+    const lines = cards.map(function(cc, i){
+      const t = ps.find(function(p){ return p.id === cc.targetId; });
+      const g = cc.giverId ? ps.find(function(p){ return p.id === cc.giverId; }) : null;
+      return '<li><span class="sum-no">' + String(i + 1).padStart(2, '0') + '</span><span><b class="serif">' + esc(cc.nick) + '</b> → ' + esc(t ? t.name : '?') +
+        (g ? ' <span class="dim">· 마니또 ' + esc(g.name) + '</span>' : '') + '</span></li>';
+    }).join('');
+    summary = '<section class="sec"><h2 class="sec-title sm">전체 정리 — 별명 카드 ' + cards.length + '장</h2><ol class="sum-list">' + lines + '</ol></section>';
+  }
+
+  return '<div class="blind-head">' +
+    '<span class="blind-count">제 <b>' + (idx + 1) + '</b> 장 <span class="dim">/ ' + cards.length + '장</span></span>' +
+    '<div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" onclick="reblindShuffle()">순서 섞기</button>' +
+    '<button type="button" class="btn btn-ghost btn-sm" onclick="loadBlind()">↻ 새로고침</button></div>' +
+    '</div>' +
+    '<div class="dots" role="tablist" aria-label="별명 카드 목록">' + dots + '</div>' +
+    (hostMode
+      ? '<label class="switch-row"><input type="checkbox"' + (revealGiver ? ' checked' : '') + ' onchange="toggleBlindGiver(this.checked)"><span>정답 공개 때 마니또(별명을 지어 준 사람)까지 보여 주기</span></label>'
+      : '') +
+    (S.blindErr ? '<p class="warn-txt" role="status">' + esc(S.blindErr) + '</p>' : '') +
+    '<div class="blind-grid">' +
+    '<div class="blind-left">' +
+    '<div class="plaque main">' +
+    '<span class="plaque-top">미식가</span>' +
+    '<span class="plaque-nick">' + esc(card.nick) + '</span>' +
+    (card.hint ? '<span class="plaque-hint">“' + esc(card.hint) + '”</span>' : '') +
+    '</div>' + revealPanel +
+    '</div>' +
+    '<div class="blind-right">' + guessHTML +
+    '<div class="tally-box">' +
+    '<div class="tally-head"><span>추측 현황</span><span class="dim">총 ' + totalVotes + '표</span></div>' +
+    tallyRows +
+    (canUndo ? '<button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="blindUndo()">방금 표 되돌리기</button>' : '') +
+    '</div>' +
+    navHTML + pinBox +
+    '</div>' +
+    '</div>' + summary;
+}
+
+/* ── 한 줄 평 (공유 · 현장 공개 모드) ── */
+async function loadReviews(){
+  if (!REMOTE) return;
+  if (R.phase !== 'live'){ S.reviews = null; render(); return; }
+  try {
+    const d = await apiPost('review_list', {});
+    if (d && d.ok){ S.reviews = d.reviews || []; S.reviewErr = ''; }
+    else if (d && d.error === 'locked'){ R.phase = 'locked'; S.reviews = null; S.reviewErr = ''; }
+    else S.reviewErr = (d && d.message) || '불러오지 못했어요.';
+  } catch(e){ S.reviewErr = e.message || String(e); }
+  render();
+}
+
+function vReviewRemote(){
+  if (R.phase !== 'live'){
+    return '<section class="sec center">' +
+      '<div class="lockmark" aria-hidden="true">' + IC.lock + '</div>' +
+      '<p class="step-kicker">회식 한 줄 평</p>' +
+      '<h2 class="sec-title">회식 전에는 잠겨 있어요</h2>' +
+      '<p class="sec-desc">진행자가 <b>현장 공개 모드</b>로 바꾸면 열려요.</p>' +
+      '</section>';
+  }
+  if (S.reviews == null){
+    return '<section class="sec center"><p class="sec-desc">' + (S.reviewErr ? esc(S.reviewErr) : '한 줄 평을 불러오는 중…') + '</p>' +
+      (S.reviewErr ? '<button type="button" class="btn btn-outline btn-block" onclick="loadReviews()">다시 불러오기</button>' : '') + '</section>';
+  }
+  const list = listReviews();
+  const formOpen = !!(S.review.formOpen) || list.length === 0;
+  const form = formOpen ? reviewFormHTML(list.length > 0) : '';
+  const cards = list.map(function(rv, i){ return reviewCardHTML(rv, i + 1); }).join('');
+  const bar = list.length
+    ? '<section class="sec">' +
+      '<div class="home-head"><h2 class="sec-title sm">초판 카드 모음</h2><span class="pill-sm ok">' + list.length + '장</span></div>' +
+      '<p class="sec-desc small">한 장씩 모은 한 줄 평을 전체 텍스트로 복사하거나 CSV로 내려받을 수 있어요. 모든 폰이 같은 구글 시트를 보고 있어요.</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="copyReviews()">전체 텍스트 복사</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" onclick="downloadReviewsCSV()">CSV 다운로드</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" onclick="loadReviews()">↻ 새로고침</button>' +
+      (formOpen ? '' : '<button type="button" class="btn btn-ghost btn-sm" onclick="toggleRevForm()">＋ 새 한 줄 평</button>') +
+      '</div>' +
+      '<p class="status" id="revst" role="status"></p>' +
+      '</section>'
+    : '';
+  const errBox = S.reviewErr ? '<p class="warn-txt" role="status">' + esc(S.reviewErr) + '</p>' : '';
+  const emptyBar = list.length ? '' : '<div class="btn-row" style="margin-top:2px"><button type="button" class="btn btn-ghost btn-sm" onclick="loadReviews()">↻ 새로고침</button></div>';
+  return form + emptyBar + cards + errBox + bar;
+}
+
+async function rReviewSubmit(data){
+  if (S.reviewBusy) return;
+  S.reviewBusy = true;
+  const btn = document.querySelector('#rev-form .btn-primary');
+  if (btn){ btn.disabled = true; btn.textContent = '저장 중…'; }
+  const unlockBtn = function(){ const b = document.querySelector('#rev-form .btn-primary'); if (b){ b.disabled = false; b.textContent = '초판 카드 발행하기'; } };
+  try {
+    const d = await apiPost('review_add', { review: data });
+    S.reviewBusy = false;
+    if (!d.ok){ unlockBtn(); rvErr(d.message || '저장하지 못했어요.'); return; }
+    S.reviews = d.reviews || [];
+    S.reviewErr = '';
+    S.review = { formOpen: false, stars: { main: 0, dd: 0 } };
+    S.flash = '『취향의 초판』 카드가 한 장 더 발행됐어요.';
+    render({ top: true });
+  } catch(e){
+    S.reviewBusy = false; unlockBtn(); rvErr(e.message || String(e));
+  }
+}
+
+/* ============================================================
    Init
    ============================================================ */
 function init(){
+  API = resolveApiUrl();
+  REMOTE = !!API;
   _cfg = lsGet(K.cfg);
   S = {
     view: 'home',
-    blind: { idx: 0 },
+    blind: { idx: 0, askPin: false, pinErr: '', adminHash: '' },
     vault: { unlocked: false, tab: 'collect', confirm: null, pending: null, importErr: '', manittoOpen: false },
     join: null,
     review: { formOpen: false, stars: { main: 0, dd: 0 } },
     setup: null,
-    flash: null
+    flash: null,
+    apiMsg: '',
+    rsetup: null,
+    blindState: null,
+    blindErr: '',
+    voteBusy: false,
+    revealBusy: false,
+    reviews: null,
+    reviewErr: '',
+    reviewBusy: false
   };
+  if (REMOTE){
+    S.vault = remoteVaultDefault();
+    document.addEventListener('visibilitychange', function(){
+      if (document.hidden || !REMOTE || !R.configured) return;
+      if (S.view === 'home') refreshPublic();
+      else if (S.view === 'blind') refreshPublic(true).then(function(){ if (S.view === 'blind') loadBlind(); });
+      else if (S.view === 'review') refreshPublic(true).then(function(){ if (S.view === 'review') loadReviews(); });
+    });
+    rBoot();
+    return;
+  }
   if (!_cfg){
     S.view = 'setup';
     startSetup(false);
